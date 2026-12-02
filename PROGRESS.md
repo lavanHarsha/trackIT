@@ -41,3 +41,7 @@ Baseline verification ran 10 tests across the tracking engine and IndexedDB repo
 ## Release 1.0.1 hardening
 
 The post-phase hardening pass added strict MV3 build verification, a five-permission manifest, prominent privacy disclosure, telemetry handoff and recovery fixes, and scoped Polar licensing with rate-limit handling. Final verification passed 37 tests and the Chrome fixture workflow. See [the audit report](./PRODUCTION_HARDENING_REPORT.md) and [deployment checklist](./DEPLOYMENT_CHECKLIST.md).
+
+## trackIT 1.0.2 rename
+
+Renamed the extension, toolbar and page titles, reports, exports, package, docs, and Store artwork to trackIT. Kept the original IndexedDB identifier for existing installations. Production packaging and all 37 unit tests passed. A disposable Chrome profile verified the renamed dashboard, popup, and side panel and captured the Store screenshots using synthetic activity. See [local testing and first push](./LOCAL_TESTING.md).

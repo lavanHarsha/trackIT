@@ -38,7 +38,7 @@ git remote add origin https://github.com/YOUR-USERNAME/trackit.git
 git push -u origin main
 ```
 
-Replace `YOUR-USERNAME` with your account or organization. If you already have a Git checkout and an origin, use your existing branch and remote. Review the staged files before committing. The ignore rules cover dependencies, builds, release ZIPs, and real env files. Keep private keys and personal exports out of Git. The checkout template and listing artwork belong in source control. [Adding local code to GitHub](https://docs.github.com/en/repositories/creating-and-managing-repositories/adding-locally-hosted-code-to-github)
+Replace `YOUR-USERNAME` with your account or organization. If you already have a Git checkout and an origin, use your existing branch and remote. Review the staged files before committing. The ignore rules cover dependencies, builds, release ZIPs, and real env files. Keep private keys and personal exports out of Git. The checkout template and listing artwork belong in source control. [Adding local code to GitHub](https://docs.github.com/en/migrations/importing-source-code/using-the-command-line-to-import-source-code/adding-locally-hosted-code-to-github)
 
 ## 4. Prepare paid Pro and publication after local QA
 
