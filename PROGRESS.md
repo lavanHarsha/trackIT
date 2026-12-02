@@ -1,0 +1,43 @@
+# Development progress
+
+| Phase | Baseline audit | Status |
+| --- | --- | --- |
+| 1. Tracking engine and persistence | Manifest V3, playback/browse state machine, local checkpoints, focus lease, and recovery are present. | Complete. Baseline suite passed. |
+| 2. Popup and live side panel | Live timers, session timeline, budget gauges, timestamp notes, pause, and data controls are present. | Complete. Baseline suite passed. |
+| 3. Analytics dashboard | Starter dashboard shows today only. Historical analytics, channel profiles, and editable topics are missing. | Complete. Production build, 15 tests, and Chrome fixture passed. |
+| 4. Library, learning, budgets, and Wrapped | Storage and note capture exist. The archive, collections, overlays, and recap tools are missing. | Complete. Production build, 19 tests, and Chrome fixture passed. |
+| 5. Licensing, onboarding, restore, and release | Consent and exports exist. Licensing, restore, load testing, and submission assets are missing. | Complete. TypeScript, 26 tests, Chrome workflow, native scale check, and ZIP verification passed. |
+
+Baseline verification ran 10 tests across the tracking engine and IndexedDB repositories.
+
+## Phase 3 verification
+
+- Production TypeScript and Manifest V3 build passed.
+- Added five tests for date windows, midnight clipping, v1 migration, rule precedence, and BYOK payload validation. All 15 tests passed.
+- Disposable Chrome profile verified opt-in, the Recharts timeline, channel profile and tag, topic analytics, live playback, Shorts, notes, and data controls. AI requests were verified with a mock provider.
+
+## Phase 4 verification
+
+- Production TypeScript and Manifest V3 build passed. All 19 tests passed.
+- Disposable Chrome profile verified archive search by note content, video details and favorites, creating a collection and adding a lesson, Markdown export, privacy exclusion from a recap, valid PNG generation, and the hard focus overlay pausing playback and clearing when the rule was removed.
+
+## Phase 5 verification
+
+- Final production build and all 26 tests passed across six test files. Added coverage for license activation, validation and deactivation, grace-period boundaries, Free history and note limits, transactional JSON restore, Takeout deduplication, and indexed queries with 100,000 records.
+- The application repository test returned the expected 250 records from a 100,000-record fixture. The test run reported 36.5 ms for the day lookup and 43.1 ms for one-day analytics.
+- A native IndexedDB run on Chrome 159 inserted 100,000 synthetic records into a disposable profile. Independent date-key and compound-index lookups both returned the expected 250 records in a combined 135 ms on this machine.
+- The Chrome workflow verified first-run mode selection, live regular and Shorts playback, popup and side panel, note creation and seek, charts, topics and channel tags, archive search, collections, focus enforcement, Markdown and PNG downloads, Free history gating, mocked Polar activation and deactivation, JSON/CSV export, backup restore, Takeout import, and deletion.
+- Built and verified the 30-file Manifest V3 ZIP. Inspected three 1280 × 800 screenshots of the packaged extension and a 440 × 280 promotional tile. Listing assets use synthetic viewing history.
+- The default package runs in Free mode. The Polar integration was exercised with mocked responses in a separately configured test build. Publisher Polar identifiers, a real sandbox key, privacy-policy hosting, and store submission depend on the publisher account. No live API key or publisher authorization was available in the workspace.
+- The Takeout import accepts Google’s JSON watch history. Imported events remain separate from measured playback and do not alter watch-time or completion totals.
+
+## Release artifacts
+
+- `release/youtube-intelligence-1.0.0.zip`
+- `release/store-listing/`
+- `CHROME_WEB_STORE_SUBMISSION.md`
+- `PRIVACY.md`
+
+## Release 1.0.1 hardening
+
+The post-phase hardening pass added strict MV3 build verification, a five-permission manifest, prominent privacy disclosure, telemetry handoff and recovery fixes, and scoped Polar licensing with rate-limit handling. Final verification passed 37 tests and the Chrome fixture workflow. See [the audit report](./PRODUCTION_HARDENING_REPORT.md) and [deployment checklist](./DEPLOYMENT_CHECKLIST.md).
