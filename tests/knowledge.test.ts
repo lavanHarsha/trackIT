@@ -12,7 +12,7 @@ const note = { noteId: 'note', videoId: video.videoId, timestampSec: 32.8, conte
 describe('library, learning, and focus', () => {
   it('uses the last watched position and matches note text and tags across facets', () => {
     expect(youtubeUrl(video.videoId, video.lastPositionSec)).toContain('&t=32s');
-    const item = { video, ms: 12_000, visits: 2, notes: [note] };
+    const item = { video, ms: 12_000, visits: 2, notes: [note], learning: true };
     expect(matchesLibrary(item, 'Continue watching', 'review loops', 'Programming', '@learn', 'regular')).toBe(true);
     expect(matchesLibrary(item, 'Completed', '', '', '', '')).toBe(false);
     expect(matchesLibrary(item, 'Rewatched', '', '', '', '')).toBe(true);

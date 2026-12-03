@@ -4,7 +4,7 @@ import { defaultSettings, LEASE_KEY, SETTINGS_KEY, type Settings } from '../type
 import type { SegmentDraft, ShortsTransition, VideoMetadata } from '../types/telemetry';
 import { FocusOverlay, type BudgetMatch } from './budgetEnforcer';
 import { TrackingMachine } from './stateMachine';
-import { readMetadata, visiblePlayer, youtubeRoute } from './youtubePage';
+import { isPlayerAd, readMetadata, visiblePlayer, youtubeRoute } from './youtubePage';
 
 const documentId = crypto.randomUUID();
 const machine = new TrackingMachine(documentId);
@@ -35,6 +35,10 @@ let pendingUntil = 0;
 let buffering = false;
 let lastSampleMs = 0;
 let playerEvents: AbortController | null = null;
+const playerClass = new MutationObserver(() => {
+  if (isPlayerAd(player) !== lastAdShowing) refresh();
+});
+let lastAdShowing = false;
 let pageHidden = false;
 let pageGone = false;
 let checkpointsInFlight = 0;
@@ -50,7 +54,7 @@ function clearFocus() {
 }
 
 async function refreshFocus() {
-  if (!isEnabled() || !settings.budgets.some(budget => budget.enabled)) {
+  if (!isEnabled() || lastAdShowing || !settings.budgets.some(budget => budget.enabled)) {
     if (focusMatches.length) clearFocus();
     return;
   }
@@ -62,7 +66,7 @@ async function refreshFocus() {
   const token = ++focusToken;
   try {
     const matches = await request<BudgetMatch[]>({ type: 'focus-check', generation: settings.generation, video: details, watching: playing, foreground });
-    if (token !== focusToken || pageGone) return;
+    if (token !== focusToken || lastAdShowing || pageGone) return;
     focusMatches = matches;
     focusOverlay.show(foreground ? matches : matches.filter(item => item.budget.enforcement === 'hard_overlay'), player);
   } catch { /* Keep tracking available during worker restarts. */ }
@@ -124,10 +128,13 @@ async function checkpoint(includeActive = false, urgent = false): Promise<void> 
 
 function sample(): void {
   const now = performance.now();
-  const activePlayer = Boolean(player && details);
+  const adShowing = isPlayerAd(player);
+  lastAdShowing = adShowing;
+  const activePlayer = Boolean(player && (details || adShowing));
   status = machine.sample({
     monotonicMs: now, timestamp: Date.now(), page: route.page, video: details,
     visitId: details ? visitId : null, position: player?.currentTime ?? 0, rate: player?.playbackRate || 1,
+    adShowing, trackAds: settings.trackAds,
     playing: Boolean(activePlayer && !player?.paused && !player?.ended),
     buffering: Boolean(activePlayer && (buffering || (player && player.readyState < HTMLMediaElement.HAVE_CURRENT_DATA))),
     seeking: Boolean(player?.seeking),
@@ -141,8 +148,7 @@ function sample(): void {
     allowPip: settings.trackingMode === 'playback_inclusive'
       || (settings.trackingMode === 'custom' && settings.countPip),
     enabled: isEnabled(),
-    ignore: pageGone || Boolean(player?.closest('.ad-showing, .ad-interrupting'))
-      || (route.page === 'watch' && (!details || now < pendingUntil)),
+    ignore: pageGone || (!adShowing && route.page === 'watch' && (!details || now < pendingUntil)),
     lastInteractionMs, lastLoopInputMs,
   });
   lastSampleMs = now;
@@ -157,8 +163,8 @@ function sample(): void {
 
 function liveActivity(): LiveActivity {
   return {
-    video: isEnabled() ? details : null, status, pageContext: route.page,
-    position: Number.isFinite(player?.currentTime) ? player!.currentTime : 0,
+    video: isEnabled() && !isPlayerAd(player) ? details : null, status, pageContext: route.page,
+    position: !isPlayerAd(player) && Number.isFinite(player?.currentTime) ? player!.currentTime : 0,
     rate: player?.playbackRate || 1, current: machine.current(), generation: settings.generation,
   };
 }
@@ -168,10 +174,14 @@ function bind(video: HTMLVideoElement | null): void {
   machine.reset();
   void checkpoint();
   playerEvents?.abort();
+  playerClass.disconnect();
   player = video;
+  lastAdShowing = isPlayerAd(video);
   buffering = false;
   if (!video) return;
   playerEvents = new AbortController();
+  const root = video.closest('#movie_player, #shorts-player, .html5-video-player');
+  if (root) playerClass.observe(root, { attributes: true, attributeFilter: ['class'] });
   const options = { signal: playerEvents.signal };
   for (const event of ['play', 'pause', 'ended', 'seeking', 'seeked', 'ratechange', 'volumechange',
     'enterpictureinpicture', 'leavepictureinpicture', 'waiting', 'playing', 'stalled', 'timeupdate',
@@ -179,20 +189,21 @@ function bind(video: HTMLVideoElement | null): void {
     video.addEventListener(event, () => {
       if (event === 'timeupdate' && performance.now() - lastSampleMs < 600) return;
       const actual = youtubeRoute(new URL(location.href));
-      if (actual.videoId !== route.videoId || actual.page !== route.page || visiblePlayer(route).video !== video) {
+      if (!sameRoute(actual) || visiblePlayer(route).video !== video) {
         refresh();
         return;
       }
-      if (event === 'play' && focusMatches.some(item => item.budget.enforcement === 'hard_overlay' && item.budget.goal !== 'minimum')) video.pause();
-      if (event === 'play' && replayPending) {
+      const showingAd = isPlayerAd(video);
+      if (!showingAd && event === 'play' && focusMatches.some(item => item.budget.enforcement === 'hard_overlay' && item.budget.goal !== 'minimum')) video.pause();
+      if (!showingAd && event === 'play' && replayPending) {
         machine.reset();
         visitId = nextVisit();
         replayPending = false;
       }
-      if (event === 'ended') replayPending = true;
+      if (event === 'ended' && !showingAd) replayPending = true;
       if (event === 'waiting' || event === 'emptied' || (event === 'stalled' && video.readyState < 3)) buffering = true;
       if (event === 'playing' || event === 'seeked' || (event === 'timeupdate' && video.readyState >= 3)) buffering = false;
-      if (event === 'durationchange' || event === 'loadedmetadata') {
+      if (!showingAd && (event === 'durationchange' || event === 'loadedmetadata')) {
         if (visiblePlayer(route).video !== player || performance.now() < pendingUntil) return;
         const fresh = readMetadata(route, video, scope);
         if (fresh && details && fresh.videoType !== details.videoType) machine.reset();
@@ -213,17 +224,20 @@ function changeRoute(next: ReturnType<typeof youtubeRoute>): void {
   visitId = nextVisit();
   replayPending = false;
   details = null;
-  pendingUntil = performance.now() + 400;
+  pendingUntil = performance.now() + (next.page === 'shorts' ? 0 : 400);
   lastInteractionMs = performance.now();
   if (next.page !== 'shorts') lastShortId = null;
   bind(null);
 }
 
+function sameRoute(next: ReturnType<typeof youtubeRoute>): boolean {
+  return next.page === route.page && next.videoId === route.videoId && next.playlistId === route.playlistId;
+}
+
 function refresh(): void {
   if (pageGone) return;
   const next = youtubeRoute(new URL(location.href));
-  if (next.page !== route.page || next.videoId !== route.videoId) changeRoute(next);
-  else route.playlistId = next.playlistId;
+  if (!sameRoute(next)) changeRoute(next);
   if (!isEnabled()) {
     details = null;
     bind(null);
@@ -237,7 +251,7 @@ function refresh(): void {
       bind(candidate.video);
     }
     scope = candidate.scope;
-    const fresh = player ? readMetadata(route, player, scope) : null;
+    const fresh = player && !isPlayerAd(player) ? readMetadata(route, player, scope) : details;
     if (fresh && details && fresh.videoType !== details.videoType) machine.reset();
     details = fresh;
     if (details?.videoType === 'short') {
@@ -273,24 +287,24 @@ function useSettings(next: Settings): void {
 
 const renderedReels = new MutationObserver(mutations => {
   if (route.page === 'shorts' && mutations.some(mutation =>
-    mutation.target instanceof Element && mutation.target.matches('ytd-reel-video-renderer, ytm-reel-video-renderer'))) refresh();
+    mutation.target instanceof Element && mutation.target.matches('ytd-reel-video-renderer, ytm-reel-video-renderer, yt-reel-video-renderer'))) refresh();
 });
-renderedReels.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['is-active', 'video-id'] });
+renderedReels.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['is-active', 'aria-current', 'video-id', 'data-video-id'] });
 
 document.addEventListener('yt-navigate-start', () => {
   clearFocus();
   const actual = youtubeRoute(new URL(location.href));
-  if (actual.videoId === route.videoId && actual.page === route.page && visiblePlayer(route).video === player) sample();
+  if (sameRoute(actual) && visiblePlayer(route).video === player) sample();
   machine.reset();
   void checkpoint(false, true);
   bind(null);
   details = null;
-  pendingUntil = performance.now() + 1500;
+  pendingUntil = performance.now() + (actual.page === 'shorts' ? 250 : 1500);
 });
 document.addEventListener('yt-navigate-finish', () => {
   const next = youtubeRoute(new URL(location.href));
-  if (next.page !== route.page || next.videoId !== route.videoId) changeRoute(next);
-  pendingUntil = performance.now() + 150;
+  if (!sameRoute(next)) changeRoute(next);
+  pendingUntil = performance.now() + (next.page === 'shorts' ? 0 : 150);
   refresh();
 });
 document.addEventListener('visibilitychange', () => {
@@ -318,11 +332,12 @@ window.addEventListener('pageshow', () => {
 for (const type of ['wheel', 'keydown', 'pointerdown', 'mousemove']) {
   document.addEventListener(type, event => {
     const now = performance.now();
-    if (!event.isTrusted || !isEnabled() || now - lastInteractionMs < 250) return;
+    if (!event.isTrusted || !isEnabled()) return;
+    const intentional = type !== 'mousemove';
+    if (intentional) lastLoopInputMs = now;
     const dormant = now - lastInteractionMs >= 30_000;
-    lastInteractionMs = now;
-    lastLoopInputMs = now;
-    if (dormant || route.page === 'shorts' && status === 'paused') sample();
+    if (now - lastInteractionMs >= 250) lastInteractionMs = now;
+    if (dormant || intentional && route.page === 'shorts' && status === 'paused') sample();
   }, { passive: true });
 }
 
@@ -351,7 +366,7 @@ chrome.runtime.onMessage.addListener((message: PlayerRequest, sender, respond) =
       videos: [...metadata.values()], transitions: [...transitions.values()],
     } satisfies Checkpoint);
   } else if (message.type === 'seek') {
-    if (!player || details?.videoId !== message.videoId || !Number.isFinite(message.seconds) || !isEnabled()) {
+    if (!player || isPlayerAd(player) || details?.videoId !== message.videoId || !Number.isFinite(message.seconds) || !isEnabled()) {
       respond({ ok: false, error: 'Open the original video to seek to this timestamp.' });
       return undefined;
     }

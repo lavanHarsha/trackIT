@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "trackIT — YouTube Watch Time & Notes",
   "description": "Local YouTube playback and browsing analytics, live sessions, and timestamp notes.",
-  "version": "1.0.2",
+  "version": "1.1.1",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",

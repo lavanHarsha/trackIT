@@ -1,9 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState, type FormEvent } from 'react';
 import { ChartNoAxesColumn, CircleCheck, Clock3, ListVideo } from 'lucide-react';
-import { rangeSegments } from '../../db/analyticsRepository';
-import { addCollectionVideo, changeCollection, createCollection, learningTopics, markdownNotes, youtubeUrl } from '../../db/knowledgeRepository';
-import { activityInRange, localDateKey, localDay } from '../../db/rollups';
+import { getLearningSnapshot } from '../../db/learningRepository';
+import { addCollectionVideo, changeCollection, createCollection, markdownNotes, youtubeUrl } from '../../db/knowledgeRepository';
 import { db, type StoredVideo } from '../../db/schema';
 import { download } from '../../shared/exportData';
 import { UpgradePrompt } from '../../shared/components/UpgradePrompt';
@@ -12,49 +11,10 @@ import { duration, errorText, timecode } from '../../shared/formatters';
 import { request } from '../../shared/protocol';
 import type { Settings } from '../../types/analytics';
 import type { LearningCollection } from '../../types/telemetry';
-import { parseDay, shiftDay, type DateRange } from '../dateRanges';
+import type { DateRange } from '../dateRanges';
 import { Trend } from './OverviewView';
 
-async function snapshot(range: DateRange) {
-  return db.transaction('r', [db.collections, db.videos, db.viewingSegments], async () => {
-    const collections = await db.collections.orderBy('createdTs').reverse().toArray();
-    const recent = await rangeSegments(range);
-    const allVideos = await db.videos.orderBy('lastWatchedTs').reverse().toArray();
-    const catalog = new Map(allVideos.map(video => [video.videoId, video]));
-    const learned = new Set(collections.flatMap(collection => collection.videoIds));
-    const days = new Map<string, number>();
-    const topics = new Map<string, number>();
-    const studied = new Set<string>();
-    let watch = 0;
-    for (const row of recent) {
-      if (!row.videoId) continue;
-      const video = catalog.get(row.videoId);
-      if (!video || (!learned.has(row.videoId) && !video.inLearningLibrary && !learningTopics.has(video.category))) continue;
-      const ms = activityInRange(row, range.start, range.end);
-      watch += ms;
-      studied.add(video.videoId);
-      topics.set(video.category, (topics.get(video.category) ?? 0) + ms);
-      for (let cursor = Math.max(range.start, row.startTs), end = Math.min(range.end, row.endTs); cursor < end;) {
-        const day = localDay(cursor);
-        days.set(day.key, (days.get(day.key) ?? 0) + activityInRange(row, cursor, Math.min(end, day.end)));
-        cursor = day.end;
-      }
-    }
-    const latest = [...days.keys()].sort().at(-1);
-    const weekEnd = Math.min(range.end, localDay(Date.now()).end);
-    const weekStart = shiftDay(weekEnd, -7);
-    let streak = 0;
-    if (latest) for (let cursor = parseDay(latest); days.has(localDateKey(cursor)); cursor = shiftDay(cursor, -1)) streak++;
-    return {
-      collections, allVideos, catalog, watch, streak, studied,
-      weekly: [...days].reduce((ms, [key, value]) => ms + (parseDay(key) >= weekStart && parseDay(key) < weekEnd ? value : 0), 0),
-      topics: [...topics].sort((a, b) => b[1] - a[1]),
-      days: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, ms]) => ({ date, ms })),
-    };
-  });
-}
-
-function CollectionEditor({ collection, catalog, onClose }: { collection: LearningCollection; catalog: StoredVideo[]; onClose: () => void }) {
+function CollectionEditor({ collection, catalog, pro, onClose }: { collection: LearningCollection; catalog: StoredVideo[]; pro: boolean; onClose: () => void }) {
   const [source, setSource] = useState('');
   const [url, setUrl] = useState('');
   const [name, setName] = useState(collection.title);
@@ -117,7 +77,7 @@ function CollectionEditor({ collection, catalog, onClose }: { collection: Learni
           <button className="chip seek" onClick={() => void run(() => changeCollection(collection.collectionId, item => { item.videoIds = item.videoIds.filter(match => match !== id); }))}>Remove</button></div></li>;
     })}</ol>
     <div className="action-row">
-      <button className="button primary" disabled={!collection.videoIds.length} onClick={() => void run(exportCollection)}>Export Markdown</button>
+      {pro && <button className="button primary" disabled={!collection.videoIds.length} onClick={() => void run(exportCollection)}>Export Markdown</button>}
       {confirm ? <><button className="button danger" onClick={() => void run(async () => { await db.collections.delete(collection.collectionId); onClose(); })}>Confirm delete collection</button>
         <button className="button secondary" onClick={() => setConfirm(false)}>Cancel</button></> : <button className="button danger" onClick={() => setConfirm(true)}>Delete collection</button>}
     </div>
@@ -125,8 +85,8 @@ function CollectionEditor({ collection, catalog, onClose }: { collection: Learni
   </Modal>;
 }
 
-export function LearningStudioView({ range, settings, pro }: { range: DateRange; settings: Settings; pro: boolean }) {
-  const data = useLiveQuery(() => snapshot(range), [range.start, range.end]);
+export function LearningStudioView({ range, earliest, today, settings, pro }: { range: DateRange | null; earliest: number; today: number; settings: Settings; pro: boolean }) {
+  const data = useLiveQuery(() => getLearningSnapshot(range, earliest, today), [range?.start, range?.end, today, earliest]);
   const [selected, setSelected] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -136,7 +96,7 @@ export function LearningStudioView({ range, settings, pro }: { range: DateRange;
   async function create(event: FormEvent) {
     event.preventDefault();
     setError(''); setBusy(true);
-    try { await createCollection(title, description, playlist); setTitle(''); setDescription(''); setPlaylist(''); }
+    try { await createCollection(title, description, playlist, pro); setTitle(''); setDescription(''); setPlaylist(''); }
     catch (reason) { setError(errorText(reason)); }
     finally { setBusy(false); }
   }
@@ -146,29 +106,30 @@ export function LearningStudioView({ range, settings, pro }: { range: DateRange;
   return <>
     <section className="card panel-section"><div className="section-head"><h2>Learning mode</h2>
       <label className="check-label"><input type="checkbox" checked={settings.learningMode} onChange={event => void request({ type: 'update-settings', settings: { learningMode: event.target.checked } }).catch(reason => setError(errorText(reason)))} /> Show learning stats</label></div>
-      <p className="empty">Learning stats include educational topics, videos you mark as learning, and items in your collections.</p>
+      <p className="empty">Educational topics, channels tagged Educational, and collection videos count automatically. Set an individual video's Learning activity in Library to override this.</p>
     </section>
     {settings.learningMode && <>
       <div className="dashboard-metrics">{[
         { icon: Clock3, name: 'Learning time', value: duration(data.watch), detail: 'Selected period' },
         { icon: ChartNoAxesColumn, name: 'Last seven days', value: duration(data.weekly), detail: data.streak + ' consecutive learning days' },
-        { icon: CircleCheck, name: 'Completed', value: completed, detail: data.studied.size - completed + ' unfinished' },
+        { icon: CircleCheck, name: 'Completed', value: completed, detail: (data.studied.size - completed) + ' unfinished' },
         { icon: ListVideo, name: 'Top topic', value: data.topics[0]?.[0] ?? '—', detail: duration(data.topics[0]?.[1] ?? 0) + ' watched' },
       ].map(({ icon: Icon, name, value, detail }) => <section className="card dash-metric" key={name}>
         <span className="feature-icon"><Icon size={19} /></span><span>{name}</span><strong>{value}</strong><small>{detail}</small></section>)}</div>
       <div className="dashboard-grid">
-        <section className="card panel-section"><h2>Learning over time</h2>{data.days.length ? <Trend points={data.days} /> : <p className="empty">Learning activity will appear here as you watch.</p>}</section>
+        <section className="card panel-section"><h2>Learning over time</h2>{data.days.length ? <Trend points={data.days} /> : <p className="empty">Watch an educational video or mark one as learning in Library to see its progress here.</p>}</section>
         <section className="card panel-section"><h2>Topics studied</h2><dl className="metric-list">{data.topics.map(([topic, ms]) => <div key={topic}><dt>{topic}</dt><dd>{duration(ms)}</dd></div>)}</dl></section>
       </div>
     </>}
-    {pro ? <section className="card panel-section">
+    <section className="card panel-section">
       <h2>Learning collections</h2>
-      <form onSubmit={event => void create(event)} className="flex-form">
+      <p className="empty">Linked playlists add videos as you watch them from that playlist on YouTube. You can also add any video yourself.</p>
+      {(pro || data.collections.length === 0) && <form onSubmit={event => void create(event)} className="flex-form">
         <label>Name<input value={title} placeholder="Distributed systems" maxLength={100} required onChange={event => setTitle(event.target.value)} /></label>
         <label>Description<input value={description} maxLength={300} onChange={event => setDescription(event.target.value)} /></label>
         <label>Playlist link (optional)<input type="url" value={playlist} onChange={event => setPlaylist(event.target.value)} /></label>
         <button className="button primary" disabled={busy}>Create collection</button>
-      </form>
+      </form>}
       {error && <p className="error" role="alert">{error}</p>}
       {!data.collections.length && <p className="empty">Group videos into an ordered course and follow your progress.</p>}
       <div className="comparison-grid">{data.collections.map(item => {
@@ -180,7 +141,8 @@ export function LearningStudioView({ range, settings, pro }: { range: DateRange;
           <progress max={100} value={percent} aria-label={item.title + ' completion'} /><p className="empty">{count} of {item.videoIds.length} complete</p>
         </article>;
       })}</div>
-    </section> : <UpgradePrompt action="Create ordered courses and export collection notes in Markdown." />}
-    {pro && collection && <CollectionEditor key={collection.collectionId} collection={collection} catalog={data.allVideos} onClose={() => setSelected('')} />}
+    </section>
+    {!pro && <UpgradePrompt action="Create more than one learning collection and export notes in Markdown." />}
+    {collection && <CollectionEditor key={collection.collectionId} collection={collection} catalog={data.allVideos} pro={pro} onClose={() => setSelected('')} />}
   </>;
 }

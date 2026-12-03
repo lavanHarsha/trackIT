@@ -1,3 +1,4 @@
+import { speedSavings } from '../db/rollups';
 import { db } from '../db/schema';
 import { backupTables } from '../db/backup';
 import { defaultSettings, SETTINGS_KEY, type Settings } from '../types/analytics';
@@ -22,10 +23,10 @@ export async function exportJson(): Promise<void> {
     )),
     chrome.storage.local.get(SETTINGS_KEY),
   ]);
-  const { trackingMode, countBackground, countPip, idleGapMin, budgets, learningMode }: Settings = {
+  const { trackingMode, countBackground, countPip, idleGapMin, budgets, learningMode, appearance }: Settings = {
     ...defaultSettings, ...stored[SETTINGS_KEY],
   };
-  const settings = { trackingMode, countBackground, countPip, idleGapMin, budgets, learningMode };
+  const settings = { trackingMode, countBackground, countPip, idleGapMin, budgets, learningMode, appearance };
   download(JSON.stringify({ schemaVersion: 2, exportedAt: new Date().toISOString(), settings, ...snapshot }, null, 2),
     'application/json', 'json');
 }
@@ -44,7 +45,7 @@ export async function exportCsv(): Promise<void> {
   const columns = [
     'segment_id', 'session_id', 'visit_id', 'kind', 'video_id', 'title', 'channel', 'category', 'video_type',
     'page_context', 'playback_context', 'start_iso', 'end_iso', 'active_ms', 'start_position_sec', 'end_position_sec',
-    'video_duration_sec', 'playback_rate', 'fullscreen', 'picture_in_picture', 'loops', 'finalized',
+    'video_duration_sec', 'playback_rate', 'speed_saved_ms', 'fullscreen', 'picture_in_picture', 'loops', 'finalized',
   ];
   const formatted = rows.map(row => {
     const video = row.videoId ? videos.get(row.videoId) : null;
@@ -52,7 +53,7 @@ export async function exportCsv(): Promise<void> {
       row.segmentId, row.sessionId, row.visitId, row.kind, row.videoId, video?.title ?? '', video?.channelTitle ?? '',
       video?.category ?? '', row.videoType, row.pageContext, row.playbackContext,
       new Date(row.startTs).toISOString(), new Date(row.endTs).toISOString(), Math.round(row.activeWatchMs),
-      row.startVideoTimeSec, row.endVideoTimeSec, row.videoDurationSec, row.playbackRate,
+      row.startVideoTimeSec, row.endVideoTimeSec, row.videoDurationSec, row.playbackRate, Math.round(speedSavings(row, row.activeWatchMs)),
       row.isFullscreen, row.isPip, row.loopCount, row.finalized,
     ].map(csvCell).join(',');
   });

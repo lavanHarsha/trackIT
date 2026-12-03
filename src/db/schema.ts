@@ -50,6 +50,10 @@ export class IntelligenceDatabase extends Dexie {
       row.dayKeys = [...splitByDay(row).keys()];
     }));
     this.version(3).stores({ importedHistory: '&eventId, videoId, timestamp', privateState: '&key', restoreQueue: '&jobId, createdTs' });
+    this.version(4).stores({
+      videos: '&videoId, channelId, videoType, category, lastWatchedTs, completionPct, playlistId',
+      collections: '&collectionId, createdTs, playlistId',
+    });
   }
 }
 

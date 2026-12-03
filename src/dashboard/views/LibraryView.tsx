@@ -34,8 +34,6 @@ function VideoDetail({ item, range, collections, onClose }: { item: Item; range:
       <a className="button primary" href={youtubeUrl(video.videoId, video.lastPositionSec)} target="_blank" rel="noreferrer"><ExternalLink size={15} />{video.lastPositionSec > 0 ? 'Resume at ' + timecode(video.lastPositionSec) : 'Open on YouTube'}</a>
       <button className="button secondary" aria-pressed={video.isFavorite} onClick={() => void run(() => db.videos.update(video.videoId, { isFavorite: !video.isFavorite }))}><Star size={15} />{video.isFavorite ? 'Favorited' : 'Favorite'}</button>
       <button className="button secondary" aria-pressed={Boolean(video.watchLater)} onClick={() => void run(() => db.videos.update(video.videoId, { watchLater: !video.watchLater }))}><Bookmark size={15} />{video.watchLater ? 'Saved for later' : 'Watch later'}</button>
-      <button className="button secondary" aria-pressed={video.inLearningLibrary} onClick={() => void run(() => db.videos.update(video.videoId, { inLearningLibrary: !video.inLearningLibrary }))}>
-        {video.inLearningLibrary ? 'In learning library' : 'Mark as learning'}</button>
     </div>
     <dl className="metric-list"><div><dt>Watch time</dt><dd>{duration(item.ms)}</dd></div><div><dt>Views in period</dt><dd>{item.visits}</dd></div>
       <div><dt>Unique completion</dt><dd>{video.durationSec ? Math.round(video.completionPct) + '%' : '—'}</dd></div>
@@ -44,6 +42,10 @@ function VideoDetail({ item, range, collections, onClose }: { item: Item; range:
     <div className="flex-form">
       <label>Category<select value={video.categorySource === 'rule' ? '' : video.category} onChange={event => void run(() => setVideoCategory(video.videoId, event.target.value || null))}>
         <option value="">Automatic ({video.category})</option>{categories.map(value => <option key={value}>{value}</option>)}</select></label>
+      <label>Learning activity<select value={video.learningOverride ?? (video.inLearningLibrary ? 'include' : '')} onChange={event => {
+        const value = event.target.value;
+        void run(() => db.videos.update(video.videoId, { inLearningLibrary: false, learningOverride: value === 'include' || value === 'exclude' ? value : undefined }));
+      }}><option value="">Automatic</option><option value="include">Count as learning</option><option value="exclude">Exclude from learning</option></select></label>
       <label>Personal tags<input value={tags} onChange={event => setTags(event.target.value)} placeholder="Separate tags with commas" maxLength={300} /></label>
       <button className="button secondary" onClick={() => void run(() => db.videos.update(video.videoId, {
         labels: [...new Set(tags.split(',').map(tag => tag.trim()).filter(Boolean))].slice(0, 20),
@@ -72,7 +74,7 @@ function VideoDetail({ item, range, collections, onClose }: { item: Item; range:
   </Modal>;
 }
 
-export function LibraryView({ range, pro }: { range: DateRange; pro: boolean }) {
+export function LibraryView({ range }: { range: DateRange }) {
   const result = useLiveQuery(() => getLibrary(range), [range.start, range.end]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<HistoryFilter>('All');
@@ -116,6 +118,6 @@ export function LibraryView({ range, pro }: { range: DateRange; pro: boolean }) 
         </tr>)}</tbody></table></div> : <p className="empty">No videos match these filters for this period.</p>}
       {limit < items.length && <button className="button secondary align-start" onClick={() => setLimit(value => value + 36)}>Show more videos</button>}
     </section>
-    {selected && <VideoDetail key={selected.video.videoId} item={selected} range={range} collections={pro ? result.collections : []} onClose={() => setDetail('')} />}
+    {selected && <VideoDetail key={selected.video.videoId} item={selected} range={range} collections={result.collections} onClose={() => setDetail('')} />}
   </>;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextForegroundLease, type ForegroundLease } from '../src/shared/foregroundLease';
 import { TrackingMachine, type PlaybackFrame } from '../src/engine/stateMachine';
-import { addCoverage, completion } from '../src/db/rollups';
+import { addCoverage, completion, speedSavings } from '../src/db/rollups';
 import type { Coverage, VideoMetadata } from '../src/types/telemetry';
 
 const regular: VideoMetadata = {
@@ -30,6 +30,7 @@ describe('playback accounting', () => {
     expect(segment?.activeWatchMs).toBe(1_200_000);
     expect(segment?.endVideoTimeSec).toBe(1800);
     expect(segment?.finalized).toBe(true);
+    expect(speedSavings(segment!, segment!.activeWatchMs)).toBe(600_000);
   });
 
   it('scales 2× playback to wall time and keeps paused seeks out of playback', () => {
@@ -121,6 +122,26 @@ describe('playback accounting', () => {
     tracker.sample(frame(92, 21));
     tracker.reset();
     expect(tracker.drain().map(segment => segment.activeWatchMs)).toEqual([1000]);
+  });
+
+  it('measures advancing ads only after opt-in and never ties them to the content video', () => {
+    const tracker = new TrackingMachine('ads');
+    const ad = { adShowing: true, trackAds: true };
+    tracker.sample(frame(0, 0));
+    tracker.sample(frame(1, 1));
+    tracker.sample(frame(2, 0, { ...ad, trackAds: false }));
+    tracker.sample(frame(3, 1, { ...ad, trackAds: false }));
+    tracker.sample(frame(4, 2, ad));
+    tracker.sample(frame(5, 3, ad));
+    tracker.sample(frame(6, 3, { ...ad, buffering: true }));
+    tracker.sample(frame(7, 3, ad));
+    tracker.sample(frame(8, 4, { ...ad, trackAds: false }));
+    tracker.sample(frame(9, 25));
+    tracker.sample(frame(10, 26));
+    tracker.reset();
+    const rows = tracker.drain();
+    expect(rows.map(row => [row.kind, row.activeWatchMs])).toEqual([['playback', 1000], ['ad', 1000], ['playback', 1000]]);
+    expect(rows[1]).toMatchObject({ videoId: null, videoType: null, visitId: null, startVideoTimeSec: 0, endVideoTimeSec: 0 });
   });
 
   it('caps two short native loops even when the last user input was only seconds ago', () => {

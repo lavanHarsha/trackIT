@@ -1,0 +1,229 @@
+:root:where(:not([data-appearance="classic"])) {
+  --canvas: #f1ece4;
+  --surface: #fffcf7;
+  --text: #202936;
+  --muted: #565c64;
+  --line: #d9d1c5;
+  --soft: #f4eee5;
+  --accent: #354e72;
+  --accent-hover: #263c5c;
+  --accent-on: #ffffff;
+  --mint: #e6ebf1;
+  --mint-ink: #314663;
+  --amber: #88542d;
+  --danger: #963c34;
+  --shadow: 0 1px 3px #211b160a;
+  --ink-panel: #232f43;
+  --ink-deep: #202a3c;
+  --ink-text: #fbf7f1;
+  --ink-muted: #c9d1de;
+  --ink-line: #445167;
+  --sand: #edc6a0;
+  --report-background: var(--ink-panel);
+  --report-tile: #314056;
+  --report-text: var(--ink-text);
+  --report-accent: var(--sand);
+  --chart-video: #47658e;
+  --chart-short: #a36750;
+  --chart-live: #80729b;
+  --chart-browse: #b5905d;
+  --chart-ad: #757b86;
+  --chart-trend: #47658e;
+  --chart-trend-fill: #d6dfec;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-appearance="classic"])) {
+    --canvas: #161c25;
+    --surface: #232b38;
+    --text: #f2ede5;
+    --muted: #c3cad5;
+    --line: #414c5c;
+    --soft: #2b3646;
+    --accent: #abbedb;
+    --accent-hover: #c5d3e7;
+    --accent-on: #202c40;
+    --mint: #354258;
+    --mint-ink: #d4e0f2;
+    --amber: #e4b080;
+    --danger: #ffb3aa;
+    --shadow: none;
+    --ink-panel: #2c3a50;
+    --ink-deep: #111722;
+    --chart-video: #809ec7;
+    --chart-short: #d5987d;
+    --chart-live: #ae9bca;
+    --chart-browse: #c8a471;
+    --chart-ad: #9ca5b2;
+    --chart-trend: #a0b7d8;
+    --chart-trend-fill: #354760;
+  }
+}
+
+:where(:root:not([data-appearance="classic"])) .dashboard-shell {
+  grid-template-columns: 228px minmax(0, 1fr);
+}
+:where(:root:not([data-appearance="classic"])) .dashboard-nav {
+  background: var(--ink-deep);
+  border-color: var(--ink-line);
+  color: var(--ink-text);
+}
+:where(:root:not([data-appearance="classic"])) .dashboard-nav .brand {
+  padding: 5px 8px 21px;
+  border-bottom: 1px solid var(--ink-line);
+}
+:where(:root:not([data-appearance="classic"])) .dashboard-nav .brand small {
+  color: var(--ink-muted);
+}
+:where(:root:not([data-appearance="classic"])) .dashboard-nav nav {
+  margin-top: 18px;
+}
+:where(:root:not([data-appearance="classic"])) .dashboard-nav nav a {
+  border: 1px solid transparent;
+  color: var(--ink-muted);
+  padding: 10px;
+}
+:where(:root:not([data-appearance="classic"])) .dashboard-nav nav a:hover {
+  background: var(--ink-panel);
+  color: var(--ink-text);
+}
+:where(:root:not([data-appearance="classic"])) .dashboard-nav nav a[aria-current] {
+  background: var(--ink-panel);
+  border-color: var(--ink-line);
+  box-shadow: inset 3px 0 var(--sand);
+  color: var(--ink-text);
+}
+:where(:root:not([data-appearance="classic"])) .dashboard-nav a:focus-visible {
+  outline-color: var(--sand);
+}
+:where(:root:not([data-appearance="classic"])) .brand-icon {
+  background: var(--sand);
+  color: #27354b;
+  border-radius: 8px;
+}
+:where(:root:not([data-appearance="classic"])) .brand strong {
+  font-size: 1.16rem;
+}
+:where(:root:not([data-appearance="classic"])) .dashboard-header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+:where(:root:not([data-appearance="classic"])) .dashboard-header h1 {
+  font: 400 clamp(2.15rem, 4vw, 3.4rem)/1.05 Georgia, serif;
+  letter-spacing: -.042em;
+}
+:where(:root:not([data-appearance="classic"])) .range-bar.card {
+  border-radius: 9px;
+}
+:where(:root:not([data-appearance="classic"])) .recap-button {
+  background: var(--accent);
+  color: var(--accent-on);
+  border-color: var(--accent);
+}
+:where(:root:not([data-appearance="classic"])) .recap-button:hover {
+  background: var(--accent-hover);
+}
+:where(:root:not([data-appearance="classic"])) .status.on .status-dot {
+  background: var(--accent);
+}
+:where(:root:not([data-appearance="classic"])) .dashboard-main .dash-metric,
+:where(:root:not([data-appearance="classic"])) .dashboard-main .panel-section {
+  padding: 17px;
+}
+:where(:root:not([data-appearance="classic"])) .dash-metric strong {
+  overflow-wrap: anywhere;
+}
+:where(:root:not([data-appearance="classic"])) .watch-metric {
+  background: var(--ink-panel);
+  color: var(--ink-text);
+  border-color: var(--ink-panel);
+}
+:where(:root:not([data-appearance="classic"])) .watch-metric .feature-icon {
+  background: var(--report-tile);
+  color: var(--sand);
+}
+:where(:root:not([data-appearance="classic"])) .watch-metric > span:not(.feature-icon),
+:where(:root:not([data-appearance="classic"])) .watch-metric small {
+  color: var(--ink-muted);
+}
+:where(:root:not([data-appearance="classic"])) .watch-metric > strong {
+  font-size: clamp(1.95rem, 3.6vw, 2.75rem);
+  line-height: 1.04;
+}
+:where(:root:not([data-appearance="classic"])) .overview-metrics .compact-metric {
+  background: var(--soft);
+  box-shadow: none;
+}
+:where(:root:not([data-appearance="classic"])) .compact-metric .feature-icon {
+  background: var(--surface);
+}
+:where(:root:not([data-appearance="classic"])) .analytics-chart .recharts-legend-item-text {
+  color: var(--text) !important;
+}
+
+@media (min-width: 1100px) {
+  :where(:root:not([data-appearance="classic"])) .overview-metrics {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+  :where(:root:not([data-appearance="classic"])) .overview-metrics .dash-metric {
+    grid-column: span 2;
+  }
+  :where(:root:not([data-appearance="classic"])) .overview-metrics .watch-metric {
+    grid-column: span 4;
+  }
+  :where(:root:not([data-appearance="classic"])) .overview-metrics .compact-metric {
+    grid-column: span 5;
+  }
+}
+
+@media (max-width: 760px) {
+  :where(:root:not([data-appearance="classic"])) .dashboard-nav .brand {
+    padding: 0 2px;
+    border-bottom: 0;
+  }
+  :where(:root:not([data-appearance="classic"])) .dashboard-nav nav {
+    margin-top: 12px;
+  }
+  :where(:root:not([data-appearance="classic"])) .dashboard-nav nav a {
+    padding: 6px 8px;
+  }
+}
+
+@media (max-width: 380px) {
+  :where(:root:not([data-appearance="classic"])) .overview-metrics .dash-metric {
+    grid-column: 1 / -1;
+  }
+}
+
+:where(:root:not([data-appearance="classic"])) body.popup,
+:where(:root:not([data-appearance="classic"])) .popup-shell {
+  min-height: auto;
+}
+:where(:root:not([data-appearance="classic"])) .popup-shell,
+:where(:root:not([data-appearance="classic"])) .panel-shell {
+  gap: 12px;
+}
+:where(:root:not([data-appearance="classic"])) .surface-header {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+:where(:root:not([data-appearance="classic"])) .today-top {
+  background: var(--ink-panel);
+  color: var(--ink-text);
+  gap: 12px;
+  padding: 15px;
+}
+:where(:root:not([data-appearance="classic"])) .today-top > div + div {
+  border-inline-start: 1px solid var(--ink-line);
+  padding-inline-start: 12px;
+}
+:where(:root:not([data-appearance="classic"])) .today-top span {
+  color: var(--ink-muted);
+}
+:where(:root:not([data-appearance="classic"])) .today-top > div:first-child strong {
+  color: var(--sand);
+  font-size: 1.7rem;
+}
+:where(:root:not([data-appearance="classic"])) .live-card {
+  border-inline-start: 3px solid var(--accent);
+}

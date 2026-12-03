@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { db } from '../db/schema';
-import { activityInRange, addActivity, addCoverage, completion, localDay } from '../db/rollups';
+import { activityInRange, addActivity, addCoverage, completion, localDay, speedSavings } from '../db/rollups';
 import { classify } from '../engine/classifier';
 import { defaultSettings, emptyTotals, SETTINGS_KEY, type Settings } from '../types/analytics';
 import type { SegmentDraft, VideoRecord, ViewingSession } from '../types/telemetry';
+import { isYouTube } from './foregroundLease';
 import { pageLabels } from './formatters';
 import { requestPlayer, type LiveActivity } from './protocol';
 
@@ -21,6 +22,9 @@ export function useSettingsState(): Settings | undefined {
     });
     return () => { mounted = false; chrome.storage.onChanged.removeListener(listener); };
   }, []);
+  useEffect(() => {
+    document.documentElement.dataset.appearance = settings?.appearance ?? defaultSettings.appearance;
+  }, [settings?.appearance]);
   return settings;
 }
 
@@ -28,18 +32,19 @@ export function useSettings(): Settings {
   return useSettingsState() ?? defaultSettings;
 }
 
-export function useLiveTab(windowId: number | undefined, enabled: boolean) {
+export function useLiveTab(windowId: number | undefined, enabled: boolean, pinnedTabId?: number) {
   const [state, setState] = useState<{ tabId: number; activity: LiveActivity } | null>(null);
   useEffect(() => {
-    if (!enabled || windowId === undefined) return;
+    if (!enabled || pinnedTabId === -1 || (windowId === undefined && pinnedTabId === undefined)) return;
     let mounted = true;
     let polling = false;
     async function poll() {
       if (polling) return;
       polling = true;
       try {
-        const [tab] = await chrome.tabs.query({ windowId, active: true });
-        if (tab?.id === undefined || !isYouTubeTab(tab.url)) {
+        const tab = pinnedTabId === undefined ? (await chrome.tabs.query({ windowId, active: true }))[0]
+          : await chrome.tabs.get(pinnedTabId);
+        if (tab?.id === undefined || !isYouTube(tab.url)) {
           if (mounted) setState(null);
           return;
         }
@@ -52,7 +57,7 @@ export function useLiveTab(windowId: number | undefined, enabled: boolean) {
       }
     }
     function changed(tab: { windowId: number }) {
-      if (tab.windowId === windowId) {
+      if (pinnedTabId === undefined && tab.windowId === windowId) {
         setState(null);
         void poll();
       }
@@ -65,14 +70,8 @@ export function useLiveTab(windowId: number | undefined, enabled: boolean) {
       window.clearInterval(timer);
       chrome.tabs.onActivated.removeListener(changed);
     };
-  }, [enabled, windowId]);
+  }, [enabled, windowId, pinnedTabId]);
   return enabled ? state : null;
-}
-
-function isYouTubeTab(url?: string): boolean {
-  if (!url) return false;
-  const { hostname, protocol } = new URL(url);
-  return protocol === 'https:' && (hostname === 'youtube.com' || hostname.endsWith('.youtube.com'));
 }
 
 export function useWindowId(): number | undefined {
@@ -96,7 +95,7 @@ export function useToday(live: LiveActivity | null) {
     const ids = [...new Set(segments.flatMap(segment => segment.videoId ? [segment.videoId] : []))];
     const records = await db.videos.bulkGet(ids);
     return {
-      day, totals: rollup ?? emptyTotals(), segments,
+      day, totals: { ...emptyTotals(), ...rollup }, segments,
       videos: new Map(records.flatMap(video => video ? [[video.videoId, video] as const] : [])),
     };
   }), [dayKey]);
@@ -118,11 +117,14 @@ export function useToday(live: LiveActivity | null) {
     }
   }
 
+  // Older daily rollups lack speed totals, so derive this from the already-loaded segments.
+  totals.speedSavedMs = 0;
   const shorts = new Set<string>();
   const regular = new Set<string>();
   const channels = new Set<string>();
   const categoryMs: Record<string, number> = Object.create(null);
   for (const segment of segments) {
+    totals.speedSavedMs += speedSavings(segment, activityInRange(segment, day.start, day.end));
     if (!segment.videoId) continue;
     (segment.videoType === 'short' ? shorts : regular).add(segment.videoId);
     const known = videos.get(segment.videoId);
@@ -141,7 +143,7 @@ export interface TimelineItem {
   detail: string;
   start: number;
   ms: number;
-  kind: 'browse' | 'regular' | 'short' | 'live';
+  kind: 'browse' | 'regular' | 'short' | 'live' | 'ad';
   progress: number | null;
 }
 
@@ -190,10 +192,10 @@ function buildTimeline(segments: SegmentDraft[], videos: Map<string, VideoRecord
       ? videos.get(segment.videoId) ?? (live?.video?.videoId === segment.videoId ? live.video : null) : null;
     groups.set(id, {
       item: {
-        id, title: video?.title || (segment.videoId ? 'YouTube video' : pageLabels[segment.pageContext]),
-        detail: video?.channelTitle || (segment.videoId ? '' : 'Browsing'),
+        id, title: video?.title || (segment.videoId ? 'YouTube video' : segment.kind === 'ad' ? 'Ad playback' : pageLabels[segment.pageContext]),
+        detail: video?.channelTitle || (segment.videoId || segment.kind === 'ad' ? '' : 'Browsing'),
         start: segment.startTs, ms: segment.activeWatchMs,
-        kind: segment.videoType ?? 'browse', progress: null,
+        kind: segment.videoType ?? (segment.kind === 'ad' ? 'ad' : 'browse'), progress: null,
       },
       segments: [segment],
     });

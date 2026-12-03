@@ -1,10 +1,11 @@
-import { ArrowUpRight, ChartNoAxesColumn, CirclePause, CirclePlay, Film, History, MonitorPlay, PanelRight, Play, Radio, ScanLine, Shield, Users } from 'lucide-react';
+import { ArrowUpRight, ChartNoAxesColumn, CirclePause, CirclePlay, Film, History, Megaphone, MonitorPlay, PanelRight, Play, Radio, ScanLine, Shield, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { Settings } from '../../types/analytics';
 import type { TrackingMode } from '../../types/telemetry';
 import { clock, duration, errorText, pageLabels, timecode, videoLabels } from '../formatters';
 import type { TimelineItem } from '../live';
 import { DataActions } from './DataActions';
+import { openLivePanel } from '../openLivePanel';
 import { privacyPolicyUrl } from '../polarSettings';
 import { request, type LiveActivity } from '../protocol';
 
@@ -24,7 +25,7 @@ export function Brand({ subtitle }: { subtitle?: string }) {
 export function TrackingBadge({ settings, live }: { settings: Settings; live?: LiveActivity | null }) {
   const isEnabled = settings.consent && !settings.paused;
   const label = !isEnabled ? 'Tracking off' : live?.status === 'playing' ? 'Tracking playback'
-    : live?.status === 'browsing' ? 'Tracking browsing' : 'Tracking on';
+    : live?.status === 'browsing' ? 'Tracking browsing' : live?.status === 'ad' && settings.trackAds ? 'Measuring ad time' : 'Tracking on';
   return <span className={`status ${isEnabled ? 'on' : ''}`}><span className="status-dot" />{label}</span>;
 }
 
@@ -69,7 +70,7 @@ export function ConsentCard({ inModal = false }: { inModal?: boolean }) {
   }
   return <section className={inModal ? 'consent plain-section' : 'card consent'}>
     {!inModal && <><span className="feature-icon"><Shield size={20} /></span><h2>Start tracking YouTube</h2></>}
-    <p>Tracking saves YouTube titles, channels, playback, browsing activity, and notes in this browser’s IndexedDB. You can pause, export, or delete them anytime.</p>
+    <p>Tracking saves YouTube titles, channels, playback, browsing activity, and notes in this browser’s IndexedDB. You can pause, export, or delete them anytime. Optional ad measurement stores playback time without ad titles or advertiser details.</p>
     <p>Optional AI requests send only the titles, channels, or report metrics you choose to OpenAI or Gemini, using your key. Polar receives a license key and device activation information for license checks. It does not receive viewing history.</p>
     {privacyPolicyUrl && <a href={privacyPolicyUrl} target="_blank" rel="noreferrer">Privacy policy ↗</a>}
     {inModal && <DataActions />}
@@ -81,8 +82,8 @@ export function ConsentCard({ inModal = false }: { inModal?: boolean }) {
   </section>;
 }
 
-export function TodayNumbers({ watch, browse, shorts, videos, channels, shortCount, compact = false }: {
-  watch: number; browse: number; shorts?: number; videos: number; channels: number; shortCount: number; compact?: boolean;
+export function TodayNumbers({ watch, browse, shorts, videos, channels, shortCount, adMs, speedSavedMs, compact = false }: {
+  watch: number; browse: number; shorts?: number; videos: number; channels: number; shortCount: number; adMs?: number; speedSavedMs?: number; compact?: boolean;
 }) {
   return <section className="today-card" aria-label="Today's totals">
     <div className="today-top">
@@ -90,6 +91,10 @@ export function TodayNumbers({ watch, browse, shorts, videos, channels, shortCou
       <div><span>Browse time</span><strong>{duration(browse)}</strong></div>
       {shorts !== undefined && <div><span>Shorts playback</span><strong>{duration(shorts)}</strong></div>}
     </div>
+    {(adMs !== undefined || Boolean(speedSavedMs)) && <div className="today-extras">
+      {adMs !== undefined && <span>Ads <strong>{duration(adMs)}</strong></span>}
+      {Boolean(speedSavedMs) && <span>Speed savings <strong>{duration(speedSavedMs ?? 0)}</strong></span>}
+    </div>}
     {!compact && <div className="today-counts">
       <span><Film size={14} /> <strong>{videos}</strong> Videos</span>
       <span><Users size={14} /> <strong>{channels}</strong> Channels</span>
@@ -102,6 +107,7 @@ export function LiveCard({ live, elapsedMs, watchMs, panel = false }: {
   live: LiveActivity | null; elapsedMs: number; watchMs: number; panel?: boolean;
 }) {
   const video = live?.video;
+  const isAd = live?.status === 'ad';
   const progress = live && video?.durationSec ? Math.min(100, 100 * live.position / video.durationSec) : 0;
   const label = live?.status === 'browsing' ? 'Browsing' : live?.status === 'buffering' ? 'Buffering'
     : live?.status === 'paused' ? 'Playback paused' : 'Playing';
@@ -110,7 +116,7 @@ export function LiveCard({ live, elapsedMs, watchMs, panel = false }: {
       <span className="feature-icon"><MonitorPlay size={18} /></span>
       <div className="live-title">
         <span className="meta">{video ? label : live?.status === 'browsing' ? 'Browsing' : 'Live activity'}</span>
-        <strong title={video?.title}>{video?.title || (video ? 'YouTube video' : live?.status === 'browsing' ? pageLabels[live.pageContext] : 'No video playing')}</strong>
+        <strong title={video?.title}>{isAd ? 'Ad playback' : video?.title || (video ? 'YouTube video' : live?.status === 'browsing' ? pageLabels[live.pageContext] : 'No video playing')}</strong>
         {video?.channelTitle && <span className="channel">{video.channelTitle}</span>}
       </div>
       {video && <div className="live-badges"><span className="chip">{videoLabels[video.videoType]}</span><span className="chip">{live.rate}×</span></div>}
@@ -135,7 +141,8 @@ export function PanelButton({ windowId }: { windowId?: number }) {
   return <div>
     <button className="button primary" disabled={windowId === undefined} onClick={() => {
       if (windowId === undefined) return;
-      void chrome.sidePanel.open({ windowId }).catch(reason => setError(errorText(reason)));
+      setError('');
+      void openLivePanel(windowId).catch(reason => setError(errorText(reason)));
     }}><PanelRight size={17} /> Open live side panel</button>
     {error && <p className="error" role="alert">{error}</p>}
   </div>;
@@ -147,7 +154,7 @@ export function ActivityTimeline({ items, limit = 8 }: { items: TimelineItem[]; 
   return <>
     <ol className="timeline">
       {items.slice(0, showAll ? undefined : limit).map(item => {
-        const Icon = item.kind === 'browse' ? History : item.kind === 'short' ? ScanLine : item.kind === 'live' ? Radio : Film;
+        const Icon = item.kind === 'ad' ? Megaphone : item.kind === 'browse' ? History : item.kind === 'short' ? ScanLine : item.kind === 'live' ? Radio : Film;
         return <li key={item.id}>
           <span className="timeline-icon"><Icon size={15} /></span>
           <div><strong title={item.title}>{item.title}</strong><small>{[clock(item.start), item.detail, item.progress !== null ? `${Math.round(item.progress)}% watched` : ''].filter(Boolean).join(' · ')}</small></div>

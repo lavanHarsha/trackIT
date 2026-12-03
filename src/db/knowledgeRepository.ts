@@ -9,7 +9,12 @@ export const learningTopics = new Set(['AI', 'Education', 'Finance', 'Investing'
 export const historyFilters = ['All', 'Continue watching', 'Completed', 'Rewatched', 'Shorts only', 'Has notes', 'Favorites', 'Watch later', 'Learning'] as const;
 export type HistoryFilter = typeof historyFilters[number];
 
-type LibraryVideo = { video: StoredVideo; ms: number; visits: number; notes: TimestampNote[] };
+type LibraryVideo = { video: StoredVideo; ms: number; visits: number; notes: TimestampNote[]; learning: boolean };
+
+export function countsAsLearning(video: StoredVideo, collected: ReadonlySet<string>, educational: ReadonlySet<string>): boolean {
+  if (video.learningOverride) return video.learningOverride === 'include';
+  return video.inLearningLibrary || collected.has(video.videoId) || educational.has(video.channelId) || learningTopics.has(video.category);
+}
 export type LibraryData = Awaited<ReturnType<typeof getLibrary>>;
 
 export function youtubeUrl(videoId: string, position = 0): string {
@@ -33,7 +38,7 @@ export function parseYouTubeLink(value: string): { videoId: string | null; playl
 }
 
 export async function getLibrary(range: DateRange) {
-  return db.transaction('r', [db.viewingSegments, db.videos, db.notes, db.collections, db.importedHistory], async () => {
+  return db.transaction('r', [db.viewingSegments, db.videos, db.notes, db.collections, db.importedHistory, db.channels], async () => {
     const rows = await rangeSegments(range);
     const observed = new Map<string, { ms: number; visits: Set<string> }>();
     for (const segment of rows) {
@@ -43,13 +48,14 @@ export async function getLibrary(range: DateRange) {
       if (segment.visitId) item.visits.add(segment.visitId);
       observed.set(segment.videoId, item);
     }
-    const [fromHistory, saved, notes, collections, imports] = await Promise.all([
+    const [fromHistory, saved, notes, collections, imports, educational] = await Promise.all([
       db.videos.bulkGet([...observed.keys()]),
-      db.videos.filter(video => (video.isFavorite || video.watchLater || video.inLearningLibrary) && (video.lastWatchedTs === 0 || video.lastWatchedTs >= range.start)
+      db.videos.filter(video => (video.isFavorite || video.watchLater || video.inLearningLibrary || video.learningOverride === 'include') && (video.lastWatchedTs === 0 || video.lastWatchedTs >= range.start)
         || (video.importedAt ?? 0) >= range.start && (video.importedAt ?? 0) < range.end).toArray(),
       db.notes.where('createdTs').between(range.start, range.end, true, false).toArray(),
-      db.collections.toArray(),
+      db.collections.orderBy('createdTs').toArray(),
       db.importedHistory.where('timestamp').between(range.start, range.end, true, false).toArray(),
+      db.channels.where('tag').equals('educational').primaryKeys(),
     ]);
     const noteVideos = await db.videos.bulkGet([...new Set([...notes.map(note => note.videoId), ...imports.map(item => item.videoId)])]);
     const videos = new Map<string, StoredVideo>();
@@ -60,9 +66,11 @@ export async function getLibrary(range: DateRange) {
       list.push(note);
       noteMap.set(note.videoId, list);
     }
+    const collected = new Set(collections.flatMap(collection => collection.videoIds));
+    const educationalIds = new Set(educational);
     const items: LibraryVideo[] = [...videos.values()].map(video => ({
       video, ms: observed.get(video.videoId)?.ms ?? 0, visits: observed.get(video.videoId)?.visits.size ?? 0,
-      notes: noteMap.get(video.videoId) ?? [],
+      notes: noteMap.get(video.videoId) ?? [], learning: countsAsLearning(video, collected, educationalIds),
     }));
     return { items, collections };
   });
@@ -81,7 +89,7 @@ export function matchesLibrary(item: LibraryVideo, filter: HistoryFilter, search
     case 'Has notes': return notes.length > 0;
     case 'Favorites': return video.isFavorite;
     case 'Watch later': return Boolean(video.watchLater);
-    case 'Learning': return video.inLearningLibrary || learningTopics.has(video.category);
+    case 'Learning': return item.learning;
     default: return true;
   }
 }
@@ -91,13 +99,18 @@ export function videoHistory(videoId: string, range: DateRange): Promise<Viewing
     .filter(row => row.endTs > range.start && row.startTs < range.end).sortBy('startTs').then(list => list.reverse());
 }
 
-export async function createCollection(title: string, description: string, playlist: string) {
+export async function createCollection(title: string, description: string, playlist: string, pro: boolean, store = db) {
   if (!title.trim()) throw new Error('Enter a collection name.');
   const playlistId = playlist.trim() ? parseYouTubeLink(playlist).playlistId : undefined;
   if (playlist.trim() && !playlistId) throw new Error('Include a YouTube playlist link.');
-  await db.collections.add({
-    collectionId: crypto.randomUUID(), title: title.trim(), description: description.trim(),
-    playlistId, createdTs: Date.now(), videoIds: [],
+  await store.transaction('rw', store.collections, store.videos, async () => {
+    if (!pro && await store.collections.count() >= 1) throw new Error('Free includes one learning collection. Activate Pro to create more.');
+    const watched = playlistId ? await store.videos.where('playlistId').equals(playlistId)
+      .filter(video => video.totalWatchMs > 0).sortBy('firstWatchedTs') : [];
+    await store.collections.add({
+      collectionId: crypto.randomUUID(), title: title.trim(), description: description.trim(),
+      playlistId, createdTs: Date.now(), videoIds: watched.map(video => video.videoId),
+    });
   });
 }
 

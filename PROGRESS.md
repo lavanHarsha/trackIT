@@ -45,3 +45,17 @@ The post-phase hardening pass added strict MV3 build verification, a five-permis
 ## trackIT 1.0.2 rename
 
 Renamed the extension, toolbar and page titles, reports, exports, package, docs, and Store artwork to trackIT. Kept the original IndexedDB identifier for existing installations. Production packaging and all 37 unit tests passed. A disposable Chrome profile verified the renamed dashboard, popup, and side panel and captured the Store screenshots using synthetic activity. See [local testing and first push](./LOCAL_TESTING.md).
+
+## trackIT 1.1.0
+
+- Fixed Shorts binding for active and unmarked hydrated YouTube reels and kept the two-loop and separate browsing rules. Added opt-in anonymous ad playback time and estimated speed savings.
+- Fixed Learning Studio on dates outside Free history, added one Free collection, and made playback from a linked YouTube playlist populate its lessons locally. Added per-video learning overrides and a current learning streak independent of the selected reporting dates.
+- Added calendar date selection and Pro Wrapped rankings for channels, videos, and Music videos, with return-visit share and ad-adjusted speed savings. Added the Refined and Classic appearance setting, local storage estimates, and a live companion tab fallback.
+- Passed all 44 Vitest tests, TypeScript, the production Manifest V3 audit, and package verification for the 30-file ZIP. A public regular video and a public Short both produced local playback checkpoints in Chrome. The Short also saved its title and channel from the hydrated feed.
+- The final unpacked build passed isolated Chrome, Edge, and Brave checks for ad opt-in, Short switching and loop limits, faster playback, playlist lessons, Wrapped, appearance, and the live companion fallback. Verified the narrow dark dashboard in Chrome. A separate Chrome sandbox build passed mocked Polar activation, Pro music rankings, a yearly recap, and PNG download.
+- The publisher still needs a real profile smoke test, including an ad served by YouTube, a hosted privacy policy, and an actual Polar checkout test if launching with Pro. See [local testing](./LOCAL_TESTING.md) and [deployment checklist](./DEPLOYMENT_CHECKLIST.md).
+
+## trackIT 1.1.1 appearance update
+
+- Redesigned Refined with a navy navigation rail, warm paper surfaces, a larger watch-time card, and matching popup, side panel, charts, and Wrapped colors. Classic retains the original green styling.
+- Passed all 44 Vitest tests, production packaging, and Chrome verification for light and narrow dark layouts, popup and side panel styling, and switching to Classic across open surfaces.

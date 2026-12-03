@@ -16,6 +16,8 @@ export interface Settings {
   trackingMode: TrackingMode;
   countBackground: boolean;
   countPip: boolean;
+  trackAds: boolean;
+  appearance: 'refined' | 'classic';
   idleGapMin: number;
   budgets: CategoryBudget[];
   learningMode: boolean;
@@ -31,6 +33,8 @@ export const defaultSettings: Settings = {
   trackingMode: 'foreground_only',
   countBackground: false,
   countPip: true,
+  trackAds: false,
+  appearance: 'refined',
   idleGapMin: 20,
   budgets: [],
   learningMode: true,
@@ -40,17 +44,23 @@ export const defaultSettings: Settings = {
 export interface ActivityTotals {
   watchMs: number;
   browseMs: number;
+  adMs: number;
+  speedSavedMs: number;
   byVideoType: Record<VideoType, number>;
   byBrowseContext: Record<PageContext, number>;
 }
 
-export interface DailyRollup extends ActivityTotals {
+export interface DailyRollup extends Omit<ActivityTotals, 'adMs' | 'speedSavedMs'> {
   dateKey: string;
+  adMs?: number;
+  speedSavedMs?: number;
 }
 
 export const emptyTotals = (): ActivityTotals => ({
   watchMs: 0,
   browseMs: 0,
+  adMs: 0,
+  speedSavedMs: 0,
   byVideoType: { regular: 0, short: 0, live: 0 },
   byBrowseContext: { watch: 0, shorts: 0, home: 0, search: 0, subscriptions: 0, channel: 0, other: 0 },
 });

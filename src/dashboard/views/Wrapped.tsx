@@ -1,36 +1,54 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
 import { getAnalytics } from '../../db/analyticsRepository';
+import { localDateKey } from '../../db/rollups';
+import { youtubeUrl } from '../../db/knowledgeRepository';
+import { parseDay } from '../dateRanges';
 import { UpgradePrompt } from '../../shared/components/UpgradePrompt';
 import { Modal } from '../../shared/components/Modal';
 import { downloadBlob } from '../../shared/exportData';
 import { ReportInsight } from './ReportInsight';
 import { duration, errorText } from '../../shared/formatters';
-import { drawReport, reportKinds, reportLabel, reportMetrics, reportPrior, reportRange, type ReportKind } from '../reports';
+import { drawReport, reportKinds, reportLabel, reportMetrics, reportPrior, reportRankings, wrappedRange, type ReportKind } from '../reports';
+
+function Ranking({ title, items, byVisits = false, links = false }: {
+  title: string; items: { id: string; title: string; ms: number; visits: number }[]; byVisits?: boolean; links?: boolean;
+}) {
+  const ranked = byVisits ? items.filter(item => item.visits > 0) : items;
+  return <div><h3>{title}</h3>{ranked.length ? <ol className="list-rows">
+    {ranked.map((item, index) => <li key={item.id}>
+      <span className="rank-title"><span className="rank-index">{index + 1}</span>{links
+        ? <a href={youtubeUrl(item.id)} target="_blank" rel="noreferrer">{item.title}</a> : item.title}</span>
+      <strong>{byVisits ? item.visits : duration(item.ms)}</strong>
+    </li>)}
+  </ol> : <p className="empty">No matching playback in this period.</p>}</div>;
+}
 
 export function Wrapped({ onClose, anchor, earliest = 0, pro }: { onClose: () => void; anchor: number; earliest?: number; pro: boolean }) {
   const [kind, setKind] = useState<ReportKind>('Weekly');
+  const [day, setDay] = useState(() => localDateKey(anchor));
   const [hiddenChannels, setHiddenChannels] = useState<string[]>([]);
   const [hiddenTopics, setHiddenTopics] = useState<string[]>([]);
-  const [selected, setSelected] = useState<string[]>(['watch', 'items', 'shorts', 'channel', 'topic', 'new']);
+  const [selected, setSelected] = useState<string[]>(['watch', 'items', 'shorts', 'channel', 'topic', 'speed']);
   const [error, setError] = useState('');
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const chosen = reportRange(kind, anchor);
+  const now = Date.now();
+  const date = parseDay(day);
+  const chosen = wrappedRange(kind, Number.isFinite(date) ? date : anchor, now);
   const range = { start: Math.min(chosen.end, Math.max(earliest, chosen.start)), end: chosen.end };
   const filters = { channels: hiddenChannels, topics: hiddenTopics };
   const original = useLiveQuery(() => range.start < range.end ? getAnalytics(range) : null, [range.start, range.end]);
-  const signature = JSON.stringify([range.start, range.end, earliest, hiddenChannels, hiddenTopics]);
+  const signature = JSON.stringify([range.start, range.end, earliest, pro, hiddenChannels, hiddenTopics]);
   const currentReport = useLiveQuery(async () => {
     if (range.start >= range.end) return null;
     const prior = reportPrior(range, earliest);
     const [current, previous] = await Promise.all([getAnalytics(range, undefined, filters), prior ? getAnalytics(prior, undefined, filters) : null]);
-    const topVideos = [...current.videoStats.values()].sort((a, b) => b.ms - a.ms).slice(0, 10)
-      .map(video => ({ id: video.id, title: current.records.get(video.id)?.title || video.id, ms: video.ms }));
-    return { signature, metrics: reportMetrics(current, previous, range), topVideos, topChannels: current.channelStats.slice(0, 10) };
+    return { signature, metrics: reportMetrics(current, previous, range, pro), rankings: pro ? reportRankings(current) : null };
   }, [signature]);
   const data = currentReport === null ? null : currentReport?.signature === signature ? currentReport.metrics : undefined;
   const metrics = data?.filter(item => selected.includes(item.key)) ?? [];
-  const caption = reportLabel(range);
+  const rankings = currentReport?.signature === signature ? currentReport.rankings : null;
+  const caption = range.start < range.end ? reportLabel(range) : '';
   const title = kind + ' Wrapped';
   function save() {
     if (!pro) return;
@@ -40,14 +58,17 @@ export function Wrapped({ onClose, anchor, earliest = 0, pro }: { onClose: () =>
       drawReport(canvas, title, caption, metrics);
       canvas.toBlob(blob => {
         if (blob) downloadBlob(blob, 'png', 'trackit-wrapped-' + kind.toLowerCase());
-        else setError('Chrome could not export this PNG.');
+        else setError('Could not export this PNG.');
       }, 'image/png');
     } catch (reason) { setError(errorText(reason)); }
   }
   return <Modal title="Viewing reports and Wrapped" onClose={onClose}>
-    <div className="action-row">{reportKinds.map(value => <button className={'button ' + (kind === value ? 'primary' : 'secondary')} key={value}
-      aria-pressed={kind === value} onClick={() => setKind(value)}>{value}</button>)}</div>
-    <p className="empty">{caption}</p>
+    <div className="action-row wrapped-controls">{reportKinds.map(value => <button className={'button ' + (kind === value ? 'primary' : 'secondary')} key={value}
+      aria-pressed={kind === value} disabled={!pro && value === 'Yearly'} onClick={() => setKind(value)}>{value}{!pro && value === 'Yearly' ? ' · Pro' : ''}</button>)}
+      <label>Report date<input type="date" value={day} min={earliest ? localDateKey(earliest) : undefined} max={localDateKey(now)}
+        onChange={event => setDay(event.target.value)} /></label>
+    </div>
+    {range.start > chosen.start && caption && <p className="empty">Free history covers the last 30 days. This report includes the available part of the period.</p>}
     {data === undefined ? <p role="status">Preparing report…</p> : data === null ? <p className="empty">No dates are available for this period.</p> : <>
       <div className="wrapped-preview"><span>trackIT</span><h3>{title}</h3><p>{caption}</p>
         <dl className="metric-list">{metrics.map(metric => <div key={metric.key}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
@@ -63,15 +84,21 @@ export function Wrapped({ onClose, anchor, earliest = 0, pro }: { onClose: () =>
           <input type="checkbox" checked={hiddenTopics.includes(topic)} onChange={event => setHiddenTopics(list => event.target.checked ? [...list, topic] : list.filter(item => item !== topic))} />{topic}
         </label>)}</fieldset>
       </div>
-      {currentReport?.signature === signature && (currentReport.topChannels.length || currentReport.topVideos.length) > 0 &&
-        <details><summary>Top channels and videos</summary><div className="dashboard-grid">
-          <div><h3>Channels</h3><ul className="list-rows">{currentReport.topChannels.map(item => <li key={item.id}>{item.title}<strong>{duration(item.ms)}</strong></li>)}</ul></div>
-          <div><h3>Videos</h3><ul className="list-rows">{currentReport.topVideos.map(item => <li key={item.id}>{item.title}<strong>{duration(item.ms)}</strong></li>)}</ul></div>
-        </div></details>}
+      {pro && rankings && <details open><summary>Rankings by time and plays</summary>
+        <div className="dashboard-grid ranking-grid">
+          <Ranking title="Channel watch time" items={rankings.channels} />
+          <Ranking title="Channel plays" items={rankings.channelsByVisits} byVisits />
+          <Ranking title="Video watch time" items={rankings.videos} links />
+          <Ranking title="Video plays" items={rankings.videosByVisits} byVisits links />
+          <Ranking title="Music video watch time" items={rankings.music} links />
+          <Ranking title="Music video plays" items={rankings.musicByVisits} byVisits links />
+        </div>
+        <p className="empty">A play is one recorded visit with playback. Music uses the video’s topic in Library.</p>
+      </details>}
       {pro && <ReportInsight metrics={metrics} key={JSON.stringify([signature, selected])} />}
-      <p className="empty">Hidden videos are excluded from the preview and PNG. The file is generated in Chrome.</p>
+      <p className="empty">Channel and topic filters apply to the preview, rankings, and PNG. Anonymous ad time stays in the totals.</p>
       {pro ? <><canvas ref={canvasRef} hidden /><button className="button primary align-start" onClick={save} disabled={!metrics.length}>Download PNG</button></>
-        : <UpgradePrompt action="Export a privacy-filtered Wrapped card as a PNG." />}
+        : <UpgradePrompt action="Unlock full yearly reports, detailed rankings, and Wrapped PNG export." />}
     </>}
     {error && <p className="error" role="alert">{error}</p>}
   </Modal>;

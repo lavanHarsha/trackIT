@@ -1,4 +1,4 @@
-import type { ActivityTotals } from '../types/analytics';
+import type { DailyRollup } from '../types/analytics';
 import type { Coverage, SegmentDraft } from '../types/telemetry';
 
 export function localDateKey(ts: number): string {
@@ -32,11 +32,17 @@ export function splitByDay(segment: SegmentDraft): Map<string, number> {
   return amounts;
 }
 
-export function addActivity(totals: ActivityTotals, segment: SegmentDraft, amount: number): void {
+export function speedSavings(segment: SegmentDraft, measuredMs: number): number {
+  return segment.kind === 'playback' && segment.playbackRate > 1 ? measuredMs * (segment.playbackRate - 1) : 0;
+}
+
+export function addActivity(totals: Omit<DailyRollup, 'dateKey'>, segment: SegmentDraft, amount: number): void {
   if (segment.kind === 'playback' && segment.videoType) {
     totals.watchMs += amount;
     totals.byVideoType[segment.videoType] += amount;
+    totals.speedSavedMs = (totals.speedSavedMs ?? 0) + speedSavings(segment, amount);
   }
+  if (segment.kind === 'ad') totals.adMs = (totals.adMs ?? 0) + amount;
   if (segment.kind === 'browse') {
     totals.browseMs += amount;
     totals.byBrowseContext[segment.pageContext] += amount;

@@ -16,9 +16,10 @@ export interface VideoMetadata {
 export interface SegmentDraft {
   segmentId: string;
   visitId: string | null;
-  kind: 'playback' | 'browse';
+  kind: 'playback' | 'browse' | 'ad';
   videoId: string | null;
   videoType: VideoType | null;
+  playlistId?: string;
   pageContext: PageContext;
   playbackContext: PlaybackContext;
   startTs: number;
@@ -53,6 +54,7 @@ export interface VideoRecord extends VideoMetadata {
   lastWatchedTs: number;
   isFavorite: boolean;
   inLearningLibrary: boolean;
+  learningOverride?: 'include' | 'exclude';
   watchLater?: boolean;
   labels?: string[];
   importedAt?: number;
@@ -81,6 +83,7 @@ export interface ViewingSession {
   totalElapsedMs: number;
   activeWatchMs: number;
   browseMs: number;
+  adMs?: number;
   shortsWatchMs: number;
   shortsBrowseMs: number;
   videoIds: string[];

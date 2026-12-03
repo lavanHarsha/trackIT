@@ -4,9 +4,9 @@ trackIT processes viewing activity to show personal playback and browsing analyt
 
 ## Local collection and control
 
-Tracking starts after you agree to the in-product disclosure. The extension reads public video titles, channel names and identifiers, and page context on YouTube. It records playback positions, speed, time and viewing sessions, including background playback and Picture-in-Picture when enabled. Notes, personal tags, learning collections, goals, and any files you import are also stored locally in your browser profile. It does not collect passwords, payment details, comments, or browsing history from other websites.
+Tracking starts after you agree to the in-product disclosure. The extension reads public video titles, channel names and identifiers, and page context on YouTube. It records playback positions, speed, time and viewing sessions, including background playback and Picture-in-Picture when enabled. Optional ad measurement records the time the YouTube player reports an advancing ad, without the ad title, advertiser, or an ad identifier. Notes, personal tags, learning collections, goals, and any files you import are also stored locally in your browser profile. It does not collect passwords, payment details, comments, or browsing history from other websites.
 
-Pause tracking from the popup, side panel, or dashboard. Budgets & Settings provides local JSON and CSV export, backup restore, and deletion. Takeout import is optional and adds dated entries without adding any measured playback time. Deleting local data removes history, notes, preferences, and the local license. Deactivate a device first if you also want Polar to release its activation slot. Exported files are outside the extension’s storage and can be deleted separately.
+Pause tracking from the popup, side panel, or dashboard. Budgets & Settings provides a local storage estimate, JSON and CSV export, backup restore, and deletion. Takeout import is optional and adds dated entries without adding any measured playback time. Deleting local data removes history, notes, preferences, and the local license. Deactivate a device first if you also want Polar to release its activation slot. Exported files are outside the extension’s storage and can be deleted separately.
 
 ## Optional third-party requests
 

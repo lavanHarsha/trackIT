@@ -1,6 +1,6 @@
 # trackIT deployment checklist
 
-Follow these steps in order. This is for the production build of trackIT 1.0.2. The default workspace build has no merchant IDs, checkout URL, or hosted policy URL.
+Follow these steps in order. This is for the production build of trackIT 1.1.1. The default workspace build has no merchant IDs, checkout URL, or hosted policy URL.
 
 ## 1. Set up the publisher and test merchant
 
@@ -73,14 +73,14 @@ Paste the following values into **Privacy practices** where the dashboard asks f
 **Data categories to disclose**
 
 - **Web history** — YouTube videos and channels watched, time and related YouTube context.
-- **User activity** — playback, browsing duration, seek/rate state, and Shorts transitions used to calculate analytics.
+- **User activity** — playback, browsing duration, seek/rate state, Shorts transitions, and optional anonymous ad playback duration used to calculate analytics.
 - **Website content** — video titles and channel names from YouTube, and locally authored note content shown in the extension.
 - **Authentication information** — a customer-entered Polar license key and any API key entered for an optional AI request.
 - Leave financial/payment information unchecked for the extension. Polar's hosted checkout handles payment separately. Review the current definitions for any additional categories before submitting.
 
 **Data collection and transfer description for the listing or reviewer notes**
 
-> After agreement, trackIT saves YouTube viewing activity and notes locally in the browser. You can pause tracking, export your data, or delete it from Budgets & Settings. If you choose an AI provider, only the titles, channel names, or report metrics you choose are sent to that provider using your key. Your AI key is used for that request only. If you enter a Polar license key, Polar receives the key and license and device identifiers needed to activate, validate, or release access. Polar does not receive your viewing history. There is no developer-operated viewing-history server.
+> After agreement, trackIT saves YouTube viewing activity and notes locally in the browser. You can pause tracking, export your data, or delete it from Budgets & Settings. When enabled, ad measurement saves playback duration without identifying the ad or advertiser. If you choose an AI provider, only the titles, channel names, or report metrics you choose are sent to that provider using your key. Your AI key is used for that request only. If you enter a Polar license key, Polar receives the key and license and device identifiers needed to activate, validate, or release access. Polar does not receive your viewing history. There is no developer-operated viewing-history server.
 
 Certify the dashboard's Limited Use statements after confirming the release collects and transfers data only as described, does not sell or transfer it outside permitted uses, and does not use it for creditworthiness or lending. Use the same public privacy policy URL in **Privacy practices** and the listing if it is requested separately. Mark the listing as offering purchases if prompted.
 
@@ -96,10 +96,11 @@ Certify the dashboard's Limited Use statements after confirming the release coll
 8. With a video active, wait at least five seconds. Stop or close the extension worker, then reopen the dashboard. Check that the saved checkpoint remains and no crash downtime is added. Repeat after quitting and relaunching a disposable browser session.
 9. In Free mode, check the 30-day history limit and 25-note cap. Verify offline tracking and export. In the already-tested sandbox build, check Pro unlocks, weekly/category/Shorts budgets, in-page nudges, hard playback pause, Wrapped PNG, and offline cached access. Confirm a revoked or expired key cannot unlock features and a rate limit keeps the previous validation time.
 10. Export JSON and CSV. Inspect them locally for timestamp notes and proper quoting, and confirm there are no license or API keys. Restore JSON in the disposable profile, verify a Takeout entry has no measured watch time, then confirm a full delete. Reload and confirm old checkpoints cannot recreate history after the wipe.
-11. If you enable either AI workflow, use your own provider key with a test title or report that can be shared. Verify the provider receives the selected data only. Check that the form reports denied or unreachable requests cleanly.
+11. Verify at least one live YouTube ad with measurement enabled and confirm the ad timer changes independently. Check the speed-savings total against a timed interval. Try both appearances, create the Free learning collection, link a playlist and play a lesson from it. In the Pro build, check detailed rankings by time and plays, a historical monthly report and a yearly report. Repeat essential playback and panel checks in current desktop Edge and Brave.
+12. If you enable either AI workflow, use your own provider key with a test title or report that can be shared. Verify the provider receives the selected data only. Check that the form reports denied or unreachable requests cleanly.
 
 ## 7. Package and submit
 
-1. After QA passes, run `npm.cmd run package` and use `release/trackit-1.0.2.zip`. The package script verifies the build and writes `manifest.json` at the ZIP root. Inspect it once more for production (not sandbox) identifiers and your correct policy and checkout URLs. Do not include env files, checkout keys, or exported viewing data.
+1. After QA passes, run `npm.cmd run package` and use `release/trackit-1.1.1.zip`. The package script verifies the build and writes `manifest.json` at the ZIP root. Inspect it once more for production (not sandbox) identifiers and your correct policy and checkout URLs. Do not include env files, checkout keys, or exported viewing data.
 2. Create a Store item, upload the ZIP and assets, and use **trackIT — YouTube Watch Time & Notes** as the title, and fill the description, category, support contacts, privacy answers, and pricing disclosure. Keep the listing accurate and clearly identify the extension as independent of YouTube. Use any reviewer notes or test access process available in your publisher dashboard.
 3. Submit for review. Resolve any feedback on the final configured build before publishing. After the listing becomes available, install the Store copy in a fresh profile and verify normal tracking, the public privacy URL, and the intended checkout destination. [Submit an extension for publishing](https://developer.chrome.com/docs/webstore/publish)

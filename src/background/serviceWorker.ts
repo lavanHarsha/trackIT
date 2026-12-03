@@ -3,6 +3,7 @@ import { db } from '../db/schema';
 import { checkFocus } from './focusCoordinator';
 import { activateLicense, deactivateLicense, licenseAlarm, LICENSE_RETRY_KEY, readLicense, validateLicense, type LicenseCommit } from './licenseManager';
 import { finishRestoredSettings, restoreImport } from './restoreCoordinator';
+import { openLivePanel } from '../shared/openLivePanel';
 import { isYouTube, nextForegroundLease, type ForegroundLease } from '../shared/foregroundLease';
 import { budgetId } from '../engine/budgetEnforcer';
 import { hasPro, LICENSE_CACHE_KEY } from '../shared/entitlement';
@@ -205,6 +206,6 @@ chrome.tabs.onUpdated.addListener((_id, change, tab) => {
 chrome.windows.onFocusChanged.addListener(leaseChanged);
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command === 'open-live-panel' && tab?.windowId !== undefined) {
-    void chrome.sidePanel.open({ windowId: tab.windowId }).catch(reportWorkerError);
+    void openLivePanel(tab.windowId).catch(reportWorkerError);
   }
 });

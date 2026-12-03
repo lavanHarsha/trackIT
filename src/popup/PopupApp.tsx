@@ -12,6 +12,7 @@ export function PopupApp() {
     <TrackingBadge settings={settings} live={live} />
     {settings.consent ? <>
       <TodayNumbers watch={today.totals.watchMs} browse={today.totals.browseMs}
+        adMs={settings.trackAds || today.totals.adMs ? today.totals.adMs : undefined} speedSavedMs={today.totals.speedSavedMs}
         videos={today.videosWatched} channels={today.channels} shortCount={today.shorts} />
       <LiveCard live={live} elapsedMs={session.elapsedMs} watchMs={session.watchMs} />
     </> : <ConsentCard />}

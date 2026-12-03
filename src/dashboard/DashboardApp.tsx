@@ -10,6 +10,7 @@ import { UpgradePrompt } from '../shared/components/UpgradePrompt';
 import { freeHistoryStart, presets, resolveRange, shiftDay, type Preset } from './dateRanges';
 import { SettingsBudgetsView } from './views/SettingsBudgetsView';
 
+const Wrapped = lazy(() => import('./views/Wrapped').then(module => ({ default: module.Wrapped })));
 const OverviewView = lazy(() => import('./views/OverviewView').then(module => ({ default: module.OverviewView })));
 const ChannelsTopicsView = lazy(() => import('./views/ChannelsTopicsView').then(module => ({ default: module.ChannelsTopicsView })));
 const LibraryView = lazy(() => import('./views/LibraryView').then(module => ({ default: module.LibraryView })));
@@ -32,6 +33,7 @@ export function DashboardApp() {
   const settings = loaded ?? defaultSettings;
   const { license, pro } = useLicense();
   const [dismissed, setDismissed] = useState(false);
+  const [wrapped, setWrapped] = useState(false);
   const [section, setSection] = useState(readSection);
   const [preset, setPreset] = useState<Preset>('7D');
   const [today, setToday] = useState(() => localDay(Date.now()));
@@ -72,14 +74,18 @@ export function DashboardApp() {
         <label>Period<select value={preset} onChange={event => setPreset(event.target.value as Preset)}>{presets.map(value => <option key={value}>{value}</option>)}</select></label>
         {preset === 'Custom' && <><label>From<input type="date" max={to || today.key} value={from} onChange={event => setFrom(event.target.value)} /></label>
           <label>To<input type="date" min={from} max={today.key} value={to} onChange={event => setTo(event.target.value)} /></label></>}
+        {section === 'overview' && range && <button className="button secondary recap-button" onClick={() => setWrapped(true)}>Reports & Wrapped</button>}
       </div>}
       <Suspense fallback={<p role="status">Loading dashboard…</p>}>
         {section !== 'tracking' && limited && <UpgradePrompt action="Free history covers the last 30 days. Unlock older records with Pro." />}
         {section !== 'tracking' && !requested && <p className="error">Choose a valid date range.</p>}
-        {section === 'overview' && range && <OverviewView key={String(pro)} range={range} earliest={earliest} pro={pro} />}
+        {section === 'overview' && range && <>
+          <OverviewView key={String(pro)} range={range} earliest={earliest} trackAds={settings.trackAds} />
+          {wrapped && <Wrapped key={String(pro)} anchor={Math.min(Date.now(), range.end - 1)} earliest={earliest} pro={pro} onClose={() => setWrapped(false)} />}
+        </>}
         {section === 'channels' && range && <ChannelsTopicsView key={String(pro)} range={range} earliest={earliest} pro={pro} />}
-        {section === 'library' && range && <LibraryView key={String(pro)} range={range} pro={pro} />}
-        {section === 'learning' && range && <LearningStudioView key={String(pro)} range={range} settings={settings} pro={pro} />}
+        {section === 'library' && range && <LibraryView key={String(pro)} range={range} />}
+        {section === 'learning' && <LearningStudioView key={String(pro)} range={range} earliest={earliest} today={today.start} settings={settings} pro={pro} />}
         {section === 'tracking' && <SettingsBudgetsView settings={settings} license={license} pro={pro} />}
       </Suspense>
     </main>

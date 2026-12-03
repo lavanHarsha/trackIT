@@ -51,6 +51,8 @@ async function updateSession(store: IntelligenceDatabase, segment: StoredSegment
     if (segment.videoType === 'short') session.shortsWatchMs += delta;
     if (segment.videoId && !session.videoIds.includes(segment.videoId)) session.videoIds.push(segment.videoId);
     if (video?.channelId && !session.channelIds.includes(video.channelId)) session.channelIds.push(video.channelId);
+  } else if (segment.kind === 'ad') {
+    session.adMs = (session.adMs ?? 0) + delta;
   } else {
     session.browseMs += delta;
     if (segment.pageContext === 'shorts') session.shortsBrowseMs += delta;
@@ -105,7 +107,7 @@ export async function saveCheckpoint(
   store = db,
 ): Promise<void> {
   await store.transaction('rw', [
-    store.viewingSegments, store.videos, store.channels, store.sessions, store.visits, store.dailyRollups, store.shortsTransitions, store.categoryRules,
+    store.viewingSegments, store.videos, store.channels, store.sessions, store.visits, store.dailyRollups, store.shortsTransitions, store.categoryRules, store.collections,
   ], async () => {
     const rules = metadata.length ? await store.categoryRules.toArray() : [];
     const affectedChannels = new Set<string>();
@@ -123,6 +125,7 @@ export async function saveCheckpoint(
       if (video.channelId && video.watchCount) affectedChannels.add(video.channelId);
     }
 
+    const touchedPlaylists = new Map<string, Set<string>>();
     for (const draft of drafts) {
       const previous = await store.viewingSegments.get(draft.segmentId);
       if ((previous?.finalized && !previous.recovered)
@@ -157,9 +160,21 @@ export async function saveCheckpoint(
         video.typeWatchMs[draft.videoType] += delta;
         video.watchedDays = [...new Set([...video.watchedDays, ...days])].sort();
         await store.videos.put(video);
+        if (draft.playlistId) {
+          const watched = touchedPlaylists.get(draft.playlistId) ?? new Set<string>();
+          watched.add(video.videoId);
+          touchedPlaylists.set(draft.playlistId, watched);
+        }
         if (video.channelId) affectedChannels.add(video.channelId);
       }
       await updateSession(store, segment, session, video, delta);
+    }
+    for (const [playlistId, watched] of touchedPlaylists) {
+      await store.collections.where('playlistId').equals(playlistId).modify(collection => {
+        const existing = new Set(collection.videoIds);
+        const additions = [...watched].filter(id => !existing.has(id));
+        if (additions.length) collection.videoIds.push(...additions);
+      });
     }
     for (const sessionId of affectedSessions) {
       const session = await store.sessions.get(sessionId);

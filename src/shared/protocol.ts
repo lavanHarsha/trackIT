@@ -4,7 +4,7 @@ import type { PageContext, SegmentDraft, ShortsTransition, TimestampNote, VideoM
 export interface LiveActivity {
   video: VideoMetadata | null;
   pageContext: PageContext;
-  status: 'playing' | 'browsing' | 'paused' | 'buffering' | 'private' | 'idle';
+  status: 'playing' | 'ad' | 'browsing' | 'paused' | 'buffering' | 'private' | 'idle';
   position: number;
   rate: number;
   current: SegmentDraft | null;

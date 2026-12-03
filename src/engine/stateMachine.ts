@@ -10,6 +10,8 @@ export interface PlaybackFrame {
   position: number;
   rate: number;
   playing: boolean;
+  adShowing?: boolean;
+  trackAds?: boolean;
   buffering: boolean;
   seeking: boolean;
   foreground: boolean;
@@ -44,11 +46,12 @@ export class TrackingMachine {
   sample(frame: PlaybackFrame): LiveActivity['status'] {
     const previous = this.previous;
     const sameVisit = previous?.visitId === frame.visitId && previous?.page === frame.page
-      && previous?.video?.videoId === frame.video?.videoId && previous?.video?.videoType === frame.video?.videoType;
+      && previous?.video?.videoId === frame.video?.videoId && previous?.video?.videoType === frame.video?.videoType
+      && Boolean(previous?.adShowing) === Boolean(frame.adShowing);
     const priorLane = previous && this.lane(previous);
     this.previous = frame;
 
-    if (previous && sameVisit && priorLane && frame.enabled) {
+    if (previous && sameVisit && priorLane && frame.enabled && (priorLane.kind !== 'ad' || frame.trackAds)) {
       const elapsed = frame.monotonicMs - previous.monotonicMs;
       if (elapsed > 0 && elapsed <= MAX_SAMPLE_MS) {
         const handover = priorLane.context === 'foreground' && !frame.foreground ? frame.foregroundChangedAt : undefined;
@@ -69,11 +72,12 @@ export class TrackingMachine {
     const lane = this.lane(frame);
     if (!sameVisit || !lane || this.segment?.kind !== lane.kind
       || this.segment?.playbackContext !== lane.context
-      || (lane.kind === 'playback' && (this.segment.playbackRate !== frame.rate
+      || (lane.kind !== 'browse' && (this.segment.playbackRate !== frame.rate
         || this.segment.isFullscreen !== frame.fullscreen || this.segment.isPip !== frame.pip
         || frame.seeking || frame.ignore))) this.close();
 
     if (!frame.enabled) return 'private';
+    if (frame.adShowing) return 'ad';
     if (lane?.kind === 'playback') return 'playing';
     if (lane?.kind === 'browse') return 'browsing';
     if (frame.buffering && frame.video) return 'buffering';
@@ -100,12 +104,13 @@ export class TrackingMachine {
 
   private lane(frame: PlaybackFrame): Lane | null {
     if (!frame.enabled || frame.ignore) return null;
-    if (frame.video && frame.playing) {
-      if (frame.buffering || frame.seeking) return null;
-      if (frame.video.videoType === 'short' && this.unattendedLoops >= 2) return null;
-      if (frame.pip) return frame.allowPip ? { kind: 'playback', context: 'pip' } : null;
-      if (frame.foreground) return { kind: 'playback', context: 'foreground' };
-      return frame.allowBackground ? { kind: 'playback', context: 'background' } : null;
+    if (frame.adShowing || frame.video && frame.playing) {
+      if (!frame.playing || frame.buffering || frame.seeking) return null;
+      if (frame.adShowing && !frame.trackAds || !frame.adShowing && frame.video?.videoType === 'short' && this.unattendedLoops >= 2) return null;
+      const kind = frame.adShowing ? 'ad' : 'playback';
+      if (frame.pip) return frame.allowPip ? { kind, context: 'pip' } : null;
+      if (frame.foreground) return { kind, context: 'foreground' };
+      return frame.allowBackground ? { kind, context: 'background' } : null;
     }
     if (frame.foreground && frame.monotonicMs - frame.lastInteractionMs < BROWSE_IDLE_MS) {
       return { kind: 'browse', context: 'foreground' };
@@ -117,12 +122,13 @@ export class TrackingMachine {
     const expected = elapsed * previous.rate / 1000;
     const advanced = frame.position - previous.position;
     const duration = previous.video?.durationSec ?? 0;
-    const wrapped = previous.video?.videoType === 'short' && duration > 0
+    const wrapped = lane.kind === 'playback' && previous.video?.videoType === 'short' && duration > 0
       && advanced < 0 && frame.position < Math.max(1, expected + 0.25)
       && previous.position >= duration - expected - 1
       && Math.abs(duration + advanced - expected) <= Math.min(2.5, expected + 0.35);
 
-    if ((frame.seeking && !(wrapped && frame.looping)) || frame.ignore || Math.abs((wrapped ? duration + advanced : advanced) - expected) > 2.5) {
+    const unattendedWrap = wrapped && (frame.looping || frame.monotonicMs - (frame.lastLoopInputMs ?? -Infinity) >= 500);
+    if ((frame.seeking && !unattendedWrap) || frame.ignore || Math.abs((wrapped ? duration + advanced : advanced) - expected) > 2.5) {
       this.close();
       return;
     }
@@ -167,19 +173,20 @@ export class TrackingMachine {
         startTs,
         endTs,
         activeWatchMs: 0,
-        startVideoTimeSec: from,
-        endVideoTimeSec: to,
+        startVideoTimeSec: video ? from : 0,
+        endVideoTimeSec: video ? to : 0,
         videoDurationSec: video?.durationSec ?? 0,
-        playbackRate: video ? frame.rate : 1,
-        isFullscreen: Boolean(video && frame.fullscreen),
-        isPip: Boolean(video && frame.pip),
+        playlistId: video?.playlistId,
+        playbackRate: lane.kind === 'browse' ? 1 : frame.rate,
+        isFullscreen: lane.kind !== 'browse' && frame.fullscreen,
+        isPip: lane.kind !== 'browse' && frame.pip,
         loopCount: video ? this.loops : 0,
         finalized: false,
       };
     }
     this.segment.activeWatchMs += elapsed;
     this.segment.endTs = Math.max(this.segment.endTs, endTs);
-    this.segment.endVideoTimeSec = to;
+    this.segment.endVideoTimeSec = video ? to : 0;
     if (video?.durationSec) this.segment.videoDurationSec = video.durationSec;
   }
 

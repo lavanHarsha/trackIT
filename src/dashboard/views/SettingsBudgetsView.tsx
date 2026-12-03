@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/schema';
 import { budgetId, budgetLabel } from '../../engine/budgetEnforcer';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { categories } from '../../engine/classifier';
 import { BudgetProgress } from '../../shared/components/Budgets';
 import { DataActions } from '../../shared/components/DataActions';
@@ -54,7 +54,7 @@ function Tracking({ settings, pro }: { settings: Settings; pro: boolean }) {
         <legend className="sr-only">Tracking mode</legend>
         <div className="option-list">
           {[
-            { mode: 'foreground_only', name: 'Foreground only', text: 'Count the active YouTube tab in the focused Chrome window.' },
+            { mode: 'foreground_only', name: 'Foreground only', text: 'Count the active YouTube tab in the focused browser window.' },
             { mode: 'playback_inclusive', name: 'Playback inclusive', text: 'Also count background players and Picture-in-Picture. Simultaneous playback can add time from each player.' },
             { mode: 'custom', name: 'Custom', text: 'Choose which additional playback contexts count.' },
           ].map(({ mode, name, text }) => <label key={mode} className="setting-option">
@@ -67,11 +67,19 @@ function Tracking({ settings, pro }: { settings: Settings; pro: boolean }) {
           <label><input type="checkbox" checked={settings.countBackground} onChange={event => void update({ countBackground: event.target.checked })} /> Count background playback</label>
           <label><input type="checkbox" checked={settings.countPip} onChange={event => void update({ countPip: event.target.checked })} /> Count Picture-in-Picture</label>
         </div>}
+        <label className="setting-option ad-setting"><input type="checkbox" checked={settings.trackAds}
+          onChange={event => void update({ trackAds: event.target.checked })} />
+          <span><strong>Measure ad playback time</strong><small>Records time when YouTube’s player reports an ad. No ad title or advertiser is saved.</small></span>
+        </label>
         <label className="inline-setting"><span>Session inactivity gap</span>
           <select value={settings.idleGapMin} onChange={event => void update({ idleGapMin: Number(event.target.value) })}>
             {[10, 15, 20, 25, 30, 40, 50, 60].map(value => <option key={value} value={value}>{value} min</option>)}
           </select>
         </label>
+        <label className="inline-setting"><span>Appearance</span><select value={settings.appearance}
+          onChange={event => void update({ appearance: event.target.value === 'classic' ? 'classic' : 'refined' })}>
+          <option value="refined">Refined (ink and sand)</option><option value="classic">Classic (green)</option>
+        </select></label>
       </fieldset>
       <p className="empty">Browsing requires a focused YouTube tab and stops after one minute without interaction. Playback measures time the player advances.</p>
     </section>
@@ -101,11 +109,30 @@ function Tracking({ settings, pro }: { settings: Settings; pro: boolean }) {
   </div>;
 }
 
+function storageSize(bytes?: number) {
+  if (bytes === undefined) return 'Unavailable';
+  const large = bytes >= 1024 ** 2;
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(bytes / (large ? 1024 ** 2 : 1024)) + (large ? ' MiB' : ' KiB');
+}
+
 function DataControls() {
+  const records = useLiveQuery(() => db.viewingSegments.count());
+  const [estimate, setEstimate] = useState<StorageEstimate & { usageDetails?: { indexedDB?: number } }>();
+  useEffect(() => {
+    let active = true;
+    void navigator.storage?.estimate?.().then(value => { if (active) setEstimate(value); }).catch(() => {});
+    return () => { active = false; };
+  }, [records]);
+  const databaseSize = estimate?.usageDetails?.indexedDB;
   return <div className="dashboard-grid settings-grid">
     <section className="card panel-section">
       <h2>Your local data</h2>
-      <p className="empty">JSON backs up your records and notes. CSV contains the playback and browsing log.</p>
+      <p className="empty">JSON backs up your records and notes. CSV contains measured playback, browsing, ads, and playback-speed savings.</p>
+      <dl className="metric-list">
+        <div><dt>Estimated local storage</dt><dd>{storageSize(estimate?.usage)}</dd></div>
+        {databaseSize !== undefined && <div><dt>IndexedDB estimate</dt><dd>{storageSize(databaseSize)}</dd></div>}
+        <div><dt>Recorded segments</dt><dd>{records?.toLocaleString() ?? '—'}</dd></div>
+      </dl>
       <DataActions csv />
       {privacyPolicyUrl && <a href={privacyPolicyUrl} target="_blank" rel="noreferrer">Privacy policy ↗</a>}
     </section>
