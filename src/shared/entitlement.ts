@@ -21,6 +21,6 @@ export function hasPro(state: LicenseStatus | null | undefined, now = Date.now()
 }
 
 export function validationDue(state: LicenseStatus, now: number): boolean {
-  return now >= (state.nextAttemptAt ?? 0) && (state.status === 'pending' || state.status === 'granted' && now - state.lastValidatedAt >= VALIDATION_PERIOD)
+  return now >= (state.nextAttemptAt ?? 0) && (state.status === 'pending' || now - state.lastValidatedAt >= VALIDATION_PERIOD)
     && now - state.lastAttemptAt >= 12 * 3_600_000;
 }

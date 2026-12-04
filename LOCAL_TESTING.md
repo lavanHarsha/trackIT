@@ -46,9 +46,19 @@ Replace `YOUR-USERNAME` with your account or organization. If you already have a
 
 ## 4. Prepare paid Pro and publication after local QA
 
-1. If you want Pro at launch, create the **trackIT Lifetime Pro** sandbox product in Polar and attach a License Keys benefit. Copy [.env.example](./.env.example) to `.env.polar-sandbox` and fill the organization UUID, benefit UUID, and optional public checkout link. Run `npm.cmd run build:sandbox` and load `dist-sandbox/` in a separate Chrome profile. Test a sandbox checkout, key activation, a Pro feature, validation, and device deactivation. [Polar License Keys](https://polar.sh/docs/features/benefits/license-keys)
+1. If you want Pro at launch, create both **trackIT Pro Monthly** and **trackIT Pro Annual** sandbox products in Polar, attach one shared License Keys benefit, and put both products in a reusable checkout link. Copy [.env.example](./.env.example) to `.env.polar-sandbox` and fill the organization UUID, benefit UUID, public portal slug and optional public checkout link. Run `npm.cmd run build:sandbox` and load `dist-sandbox/` in a separate Chrome profile. Test a sandbox checkout, key activation, a Pro feature, validation, and device deactivation. [Polar License Keys](https://polar.sh/docs/features/benefits/license-keys)
 2. Host the updated [privacy policy](./PRIVACY.md) on a public HTTPS page, add your publisher and support details, and set its URL in [publisher.config.json](./publisher.config.json). Verify the live URL in the extension and reuse it for the Store listing.
 3. Set production Polar values in `.env.production` if launching with paid Pro. If launching Free, you can leave that file absent. Customer license keys go in the extension's license form. The publisher env file accepts public values only.
-4. Repeat local QA with the configured production build. Run `npm.cmd run package` to create `release/trackit-1.1.1.zip`. Use the generated ZIP and [trackIT store listing artwork](./store-listing/) when you are satisfied with testing. [Chrome Web Store submission process](https://developer.chrome.com/docs/webstore/publish)
+4. Repeat local QA with the configured production build. Run `npm.cmd run package` to create `release/trackit-1.2.0.zip`. Use the generated ZIP and [trackIT store listing artwork](./store-listing/) when you are satisfied with testing. [Chrome Web Store submission process](https://developer.chrome.com/docs/webstore/publish)
 
 [Deployment checklist and copy-paste Store disclosures](./DEPLOYMENT_CHECKLIST.md)
+
+## 1.2 regression checks
+
+1. Close the popup and side panel. Browse YouTube Search for 15 seconds. Switch to a second YouTube tab, browse Home for 15 seconds, then open Overview. Both contexts should have time. An idle hidden page should have none.
+2. Play a video in the first tab and browse the second for ten seconds. Foreground only should count the browsing. Playback inclusive should also add roughly ten background player-seconds if the hidden player keeps advancing. Pause that player and repeat.
+3. Enable video start sources in Settings, click a search result, then click a Home recommendation. Look at Agency Score, the unknown duration and the source breakdown. Change Home to Sought and confirm the score recomputes without adding a play. Old unclassified playback stays unknown.
+4. Watch two different Shorts and revisit one. Approximate total measured Shorts playback divided by visits should match the average. Switch to a regular video to break a foreground streak. A seek near the end of a long video must leave its unwatched portion out of the completion chart.
+5. Open Topics. Confirm the labelled bars show time and share with no video dropdown. Check the activity graph and its text totals in light and dark mode. Open Weekly and Monthly Wrapped and, with Pro, Yearly. Filters and rankings expand on demand.
+6. In a disposable profile, open an archive made before 1.2, compare video and note counts, test search and edit, export and restore. Confirm raw IndexedDB no longer displays titles, channel identifiers, note text, license keys or plaintext import files. Protect exported files yourself.
+7. Complete the two-currency, two-plan merchant sandbox test in the deployment checklist before enabling paid checkout for real users.

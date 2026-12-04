@@ -1,4 +1,5 @@
 import { recoverUnfinalizedSegments, saveCheckpoint, saveNote, wipeDatabase } from '../db/repositories';
+import { getSettings, saveSettings } from '../db/settingsStorage';
 import { db } from '../db/schema';
 import { checkFocus } from './focusCoordinator';
 import { activateLicense, deactivateLicense, licenseAlarm, LICENSE_RETRY_KEY, readLicense, validateLicense, type LicenseCommit } from './licenseManager';
@@ -7,7 +8,7 @@ import { openLivePanel } from '../shared/openLivePanel';
 import { isYouTube, nextForegroundLease, type ForegroundLease } from '../shared/foregroundLease';
 import { budgetId } from '../engine/budgetEnforcer';
 import { hasPro, LICENSE_CACHE_KEY } from '../shared/entitlement';
-import { defaultSettings, LEASE_KEY, SETTINGS_KEY, type Settings } from '../types/analytics';
+import { defaultSettings, LEASE_KEY, SETTINGS_KEY } from '../types/analytics';
 import { requestPlayer, type Checkpoint, type LiveActivity, type Reply, type WorkerRequest } from '../shared/protocol';
 
 const recoveryAlarm = 'recover-playback';
@@ -59,7 +60,7 @@ async function finishPendingErasure(): Promise<void> {
 
 async function refreshLease(): Promise<ForegroundLease> {
   const result = focusWork.then(async () => {
-    const settings = await getSettings();
+    const settings = (await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY] ?? defaultSettings;
     const [tab] = settings.consent && !settings.paused ? await chrome.tabs.query({ active: true, lastFocusedWindow: true }) : [];
     const window = tab?.windowId === undefined ? null : await chrome.windows.get(tab.windowId).catch(() => null);
     const stored: unknown = (await chrome.storage.local.get(LEASE_KEY))[LEASE_KEY];
@@ -72,10 +73,6 @@ async function refreshLease(): Promise<ForegroundLease> {
   return result;
 }
 
-async function getSettings(): Promise<Settings> {
-  return { ...defaultSettings, ...(await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY] };
-}
-
 function pauseSnapshot(tabId: number) {
   const deadline = AbortSignal.timeout(1500);
   return Promise.race([
@@ -85,10 +82,11 @@ function pauseSnapshot(tabId: number) {
 }
 
 function handle(message: WorkerRequest, sender: chrome.runtime.MessageSender): Promise<unknown> {
-  if (message.type === 'observer-ready' || message.type === 'checkpoint' || message.type === 'focus-check') {
+  if (message.type === 'observer-ready' || message.type === 'observer-focus' || message.type === 'checkpoint' || message.type === 'focus-check') {
     if (sender.tab?.id === undefined || sender.frameId !== 0 || !isYouTube(sender.url)) {
       return Promise.reject(new Error('The sender is outside a YouTube tab.'));
     }
+    if (message.type === 'observer-focus') return refreshLease();
     if (message.type === 'observer-ready') {
       const tabId = sender.tab.id;
       return serialize(async () => {
@@ -150,7 +148,7 @@ function handle(message: WorkerRequest, sender: chrome.runtime.MessageSender): P
       }
       const next = { ...current, ...message.settings };
       if (next.paused !== current.paused || next.consent !== current.consent) next.generation = crypto.randomUUID();
-      await chrome.storage.local.set({ [SETTINGS_KEY]: next });
+      await saveSettings(next);
       if (next.generation !== current.generation) leaseChanged();
       return next;
     });
@@ -186,6 +184,8 @@ function initialize(): void {
   void chrome.alarms.create(recoveryAlarm, { periodInMinutes: 1 });
   void chrome.alarms.create(licenseAlarm, { periodInMinutes: 1440 });
   void serialize(async () => {
+    const legacy = (await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY];
+    if (legacy?.budgets?.length) await saveSettings({ ...defaultSettings, ...legacy });
     await db.restoreQueue.where('createdTs').below(Date.now() - 3_600_000).delete();
   }).catch(reportWorkerError);
   void issueLicense(validateLicense).catch(reportWorkerError);
@@ -201,7 +201,7 @@ chrome.tabs.onActivated.addListener(leaseChanged);
 chrome.tabs.onRemoved.addListener(leaseChanged);
 chrome.tabs.onReplaced.addListener(leaseChanged);
 chrome.tabs.onUpdated.addListener((_id, change, tab) => {
-  if (tab.active && change.url) leaseChanged();
+  if (tab.active && (change.url || change.status === 'complete')) leaseChanged();
 });
 chrome.windows.onFocusChanged.addListener(leaseChanged);
 chrome.commands.onCommand.addListener((command, tab) => {

@@ -61,6 +61,20 @@ describe('production license handling', () => {
     expect(await service.validate(commit)).toMatchObject({ status: 'revoked' });
   });
 
+  it('honors revocation and can regain access after Polar restores the benefit', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ id: 'test-seat' }))
+      .mockResolvedValueOnce(Response.json(valid))
+      .mockResolvedValueOnce(Response.json({ ...valid, status: 'revoked' }))
+      .mockResolvedValueOnce(Response.json(valid));
+    const service = harness(fetcher);
+    await service.activate(key, commit);
+    service.setTime(start + 7 * DAY_MS);
+    expect(await service.validate(commit)).toMatchObject({ status: 'revoked' });
+    service.setTime(start + 14 * DAY_MS);
+    expect(hasPro(await service.validate(commit), start + 14 * DAY_MS)).toBe(true);
+    expect(fetcher.mock.calls.map(([url]) => String(url).split('/').at(-1))).toEqual(['activate', 'validate', 'validate', 'validate']);
+  });
+
   it('honors 429 cooldown without extending the validation or offline window', async () => {
     const limited = new Response(null, { status: 429, headers: { 'Retry-After': '7200' } });
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ id: 'test-seat' }))

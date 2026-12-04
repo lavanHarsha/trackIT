@@ -86,6 +86,8 @@ describe('extension database', () => {
     }, video, store);
     expect((await store.notes.get('note'))?.content).toBe('**Important**');
     await wipeDatabase(store);
-    expect(await Promise.all(store.tables.map(table => table.count()))).toEqual(store.tables.map(() => 0));
+    const userTables = store.tables.filter(table => table.name !== 'archiveKeys');
+    expect(await Promise.all(userTables.map(table => table.count()))).toEqual(userTables.map(() => 0));
+    expect((await store.table('archiveKeys').get('profile')).wrapping.extractable).toBe(false);
   });
 });

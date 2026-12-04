@@ -17,6 +17,8 @@ export interface Settings {
   countBackground: boolean;
   countPip: boolean;
   trackAds: boolean;
+  trackDiscovery: boolean;
+  sourceTiers: Partial<Record<import('../engine/discovery').Source, import('../engine/discovery').Tier>>;
   appearance: 'refined' | 'classic';
   idleGapMin: number;
   budgets: CategoryBudget[];
@@ -34,6 +36,8 @@ export const defaultSettings: Settings = {
   countBackground: false,
   countPip: true,
   trackAds: false,
+  trackDiscovery: false,
+  sourceTiers: {},
   appearance: 'refined',
   idleGapMin: 20,
   budgets: [],

@@ -40,7 +40,7 @@ function CollectionEditor({ collection, catalog, pro, onClose }: { collection: L
     });
   }
   async function exportCollection() {
-    const notes = await db.notes.where('videoId').anyOf(collection.videoIds).toArray();
+    const notes = (await Promise.all(collection.videoIds.map(id => db.notes.where('videoId').equals(id).toArray()))).flat();
     const rows = collection.videoIds.flatMap(id => {
       const video = items.get(id);
       return video ? [{ video, notes: notes.filter(note => note.videoId === id).sort((a, b) => a.timestampSec - b.timestampSec) }] : [];

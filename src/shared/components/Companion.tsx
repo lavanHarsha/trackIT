@@ -54,6 +54,7 @@ export function TrackingToggle({ settings, iconOnly = false }: { settings: Setti
 }
 
 export function ConsentCard({ inModal = false }: { inModal?: boolean }) {
+  const [trackDiscovery, setDiscovery] = useState(false);
   const [trackingMode, setTrackingMode] = useState<TrackingMode>('foreground_only');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -61,7 +62,7 @@ export function ConsentCard({ inModal = false }: { inModal?: boolean }) {
     setBusy(true);
     setError('');
     try {
-      await request({ type: 'update-settings', settings: { consent: true, paused: false, trackingMode } });
+      await request({ type: 'update-settings', settings: { consent: true, paused: false, trackingMode, trackDiscovery } });
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -77,13 +78,14 @@ export function ConsentCard({ inModal = false }: { inModal?: boolean }) {
     <label className="field-short">Playback mode<select value={trackingMode} onChange={event => setTrackingMode(event.target.value as TrackingMode)}>
       <option value="foreground_only">Foreground only</option><option value="playback_inclusive">Include background playback</option><option value="custom">Custom (edit in Settings)</option>
     </select></label>
+    <label className="check-label"><input type="checkbox" checked={trackDiscovery} onChange={e => setDiscovery(e.target.checked)} />Record how videos start for Agency Score (source category only)</label>
     <button className="button primary" disabled={busy} onClick={() => void start()}><Play size={15} /> Agree and start tracking</button>
     {error && <p className="error" role="alert">{error}</p>}
   </section>;
 }
 
-export function TodayNumbers({ watch, browse, shorts, videos, channels, shortCount, adMs, speedSavedMs, compact = false }: {
-  watch: number; browse: number; shorts?: number; videos: number; channels: number; shortCount: number; adMs?: number; speedSavedMs?: number; compact?: boolean;
+export function TodayNumbers({ watch, browse, shorts, videos, channels, shortCount, adMs, speedSavedMs, backgroundMs, compact = false }: {
+  watch: number; browse: number; shorts?: number; videos: number; channels: number; shortCount: number; adMs?: number; speedSavedMs?: number; backgroundMs?: number; compact?: boolean;
 }) {
   return <section className="today-card" aria-label="Today's totals">
     <div className="today-top">
@@ -91,7 +93,8 @@ export function TodayNumbers({ watch, browse, shorts, videos, channels, shortCou
       <div><span>Browse time</span><strong>{duration(browse)}</strong></div>
       {shorts !== undefined && <div><span>Shorts playback</span><strong>{duration(shorts)}</strong></div>}
     </div>
-    {(adMs !== undefined || Boolean(speedSavedMs)) && <div className="today-extras">
+    {(adMs !== undefined || Boolean(speedSavedMs) || Boolean(backgroundMs)) && <div className="today-extras">
+      {Boolean(backgroundMs) && <span>Background <strong>{duration(backgroundMs ?? 0)}</strong></span>}
       {adMs !== undefined && <span>Ads <strong>{duration(adMs)}</strong></span>}
       {Boolean(speedSavedMs) && <span>Speed savings <strong>{duration(speedSavedMs ?? 0)}</strong></span>}
     </div>}

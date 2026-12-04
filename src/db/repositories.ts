@@ -184,7 +184,7 @@ export async function saveCheckpoint(
       await store.sessions.update(sessionId, { channelIds });
     }
     for (const channelId of affectedChannels) await refreshChannel(store, channelId);
-    if (transitions.length) await store.shortsTransitions.bulkPut(transitions);
+    if (transitions.length) await store.shortsTransitions.bulkPut(transitions.map(({ transitionId, timestamp }) => ({ transitionId, timestamp })));
   });
 }
 
@@ -203,5 +203,5 @@ export async function saveNote(note: TimestampNote, metadata: VideoMetadata, sto
 }
 
 export async function wipeDatabase(store = db): Promise<void> {
-  await store.transaction('rw', store.tables, () => Promise.all(store.tables.map(table => table.clear())));
+  await store.transaction('rw', store.tables, () => Promise.all(store.tables.filter(table => table.name !== 'archiveKeys').map(table => table.clear())));
 }

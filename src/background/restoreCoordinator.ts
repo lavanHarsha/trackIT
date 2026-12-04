@@ -1,15 +1,14 @@
 import { importTakeout, parseBackup, parseTakeout, readImport, replaceBackup, RESTORED_SETTINGS } from '../db/backup';
 import { db } from '../db/schema';
-import { defaultSettings, SETTINGS_KEY, type Settings } from '../types/analytics';
+import { getSettings, saveSettings } from '../db/settingsStorage';
+import { defaultSettings, type Settings } from '../types/analytics';
 
 export async function finishRestoredSettings() {
   const pending = await db.privateState.get(RESTORED_SETTINGS);
   if (!pending) return;
-  const current = (await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY] as Settings;
+  const current = await getSettings();
   const preferences = pending.value as Partial<Settings>;
-  await chrome.storage.local.set({
-    [SETTINGS_KEY]: { ...defaultSettings, ...current, ...preferences, paused: true },
-  });
+  await saveSettings({ ...defaultSettings, ...current, ...preferences, paused: true });
   await db.privateState.delete(RESTORED_SETTINGS);
 }
 
@@ -21,7 +20,7 @@ export async function restoreImport(jobId: string, format: 'backup' | 'takeout',
     if (format === 'takeout') return { imported: await importTakeout(parseTakeout(raw)) };
     const data = parseBackup(raw);
     const paused = { ...settings, paused: true, generation: crypto.randomUUID() };
-    await chrome.storage.local.set({ [SETTINGS_KEY]: paused });
+    await saveSettings(paused);
     await replaceBackup(data);
     await finishRestoredSettings();
     return { imported: data.viewingSegments.length };

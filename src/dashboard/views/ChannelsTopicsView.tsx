@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState, type FormEvent } from 'react';
 import { getAnalytics, type Analytics, type ChannelMetric } from '../../db/analyticsRepository';
 import { db } from '../../db/schema';
-import { changeRule, setVideoCategory } from '../../db/topicRules';
+import { changeRule } from '../../db/topicRules';
 import { classifyBatch, defaultModel, type Provider } from '../../engine/aiClassifier';
 import { categories } from '../../engine/classifier';
 import { UpgradePrompt } from '../../shared/components/UpgradePrompt';
@@ -126,9 +126,8 @@ export function ChannelsTopicsView({ range, earliest, pro }: { range: DateRange;
   const [selected, setSelected] = useState('');
   const [aiOpen, setAiOpen] = useState(false);
   const [compare, setCompare] = useState<string[]>([]);
-  const [videoId, setVideoId] = useState('');
+  const [channelLimit, setChannelLimit] = useState(10);
   const [search, setSearch] = useState('');
-  const [error, setError] = useState('');
   const snapshot = useLiveQuery(async () => {
     const preceding = priorRange(range);
     const [data, prior] = await Promise.all([getAnalytics(range), preceding && preceding.start >= earliest ? getAnalytics(preceding) : null]);
@@ -149,9 +148,9 @@ export function ChannelsTopicsView({ range, earliest, pro }: { range: DateRange;
     {tab === 'channels' ? <>
       <section className="card panel-section">
         <header className="section-head"><h2>Channel rankings</h2><span className="chip">{data.channelStats.length} channels</span></header>
-        <label className="field-short">Find channel<input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by name" /></label>
+        <label className="field-short">Find channel<input value={search} onChange={event => { setSearch(event.target.value); setChannelLimit(10); }} placeholder="Search by name" /></label>
         {visible.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>Compare</th><th>Channel</th><th>Watch time</th><th>Share</th><th>Change</th><th>Tag</th></tr></thead>
-          <tbody>{visible.slice(0, 100).map(channel => {
+          <tbody>{visible.slice(0, channelLimit).map(channel => {
             const before = priorChannels.get(channel.id) ?? 0;
             const change = channel.ms - before;
             return <tr key={channel.id}><td><input type="checkbox" aria-label={'Compare ' + channel.title} checked={compare.includes(channel.id)}
@@ -161,6 +160,7 @@ export function ChannelsTopicsView({ range, earliest, pro }: { range: DateRange;
               <td>{channel.first >= range.start && channel.first < range.end && before === 0 ? 'New' : prior ? (change < 0 ? '−' : '+') + duration(Math.abs(change)) : '—'}</td><td>{channel.tag.replaceAll('_', ' ')}</td>
             </tr>;
           })}</tbody></table></div> : <p className="empty">{search ? 'No matching channels.' : 'Watch time will appear when a channel is identified.'}</p>}
+        {visible.length > channelLimit && <button className="button secondary align-start" onClick={() => setChannelLimit(count => count + 10)}>Show more channels</button>}
       </section>
       {comparisons.length > 0 && <section className="card panel-section"><h2>Channel comparison</h2>
         <div className="comparison-grid">{comparisons.map(channel => <div key={channel.id}><strong>{channel.title}</strong>
@@ -169,17 +169,13 @@ export function ChannelsTopicsView({ range, earliest, pro }: { range: DateRange;
     </> : <>
       <section className="card panel-section">
         <header className="section-head"><h2>Topic distribution</h2>{pro && <button className="button secondary" onClick={() => setAiOpen(true)}>Classify with your API key</button>}</header>
-        {data.topics.length ? <dl className="metric-list">{data.topics.map(([topic, ms]) => <div key={topic}>
-          <dt>{topic}</dt><dd>{duration(ms)}{prior && <small> · {duration(priorTopics.get(topic) ?? 0)} previously</small>}</dd>
-        </div>)}</dl> : <p className="empty">No topics recorded for this period.</p>}
-        {data.records.size > 0 && <div className="flex-form">
-          <label>Video<select value={videoId} onChange={event => setVideoId(event.target.value)}><option value="">Choose a video</option>
-            {[...data.records.values()].map(video => <option key={video.videoId} value={video.videoId}>{video.title || video.videoId}</option>)}</select></label>
-          {videoId && data.records.has(videoId) && <label>Video category<select value={data.records.get(videoId)?.categorySource === 'rule' ? '' : data.records.get(videoId)?.category}
-            onChange={event => void setVideoCategory(videoId, event.target.value || null).catch(reason => setError(errorText(reason)))}>
-            <option value="">Automatic ({data.records.get(videoId)?.category})</option>{categories.map(topic => <option key={topic}>{topic}</option>)}</select></label>}
-        </div>}
-        {error && <p className="error" role="alert">{error}</p>}
+        {data.topics.length ? <div className="bar-list">{data.topics.map(([topic, ms]) => {
+          const share = 100 * ms / data.totals.watchMs;
+          return <div key={topic}><span>{topic}</span><strong>{duration(ms)} · {Math.round(share)}%</strong>
+            <progress value={share} max={100} aria-label={topic + ' share of watch time'} />
+            {prior && <small>{duration(priorTopics.get(topic) ?? 0)} in comparison period</small>}
+          </div>;
+        })}</div> : <p className="empty">No topics recorded for this period.</p>}
       </section>
       {pro ? <RuleEditor /> : <UpgradePrompt action="Create persistent topic rules and classify selected videos with your own API key." />}
     </>}

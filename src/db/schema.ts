@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { protectArchive } from './archiveProtection';
 import { splitByDay } from './rollups';
 import type { DailyRollup } from '../types/analytics';
 import type {
@@ -32,6 +33,7 @@ export class IntelligenceDatabase extends Dexie {
   // Keep the storage name stable so renamed builds open existing archives.
   constructor(name = 'youtube-intelligence') {
     super(name);
+    const migrateArchive = protectArchive(this);
     this.version(1).stores({
       viewingSegments: '&segmentId, sessionId, kind, videoId, videoType, startTs, endTs, [open+endTs], [kind+startTs], [videoType+startTs]',
       videos: '&videoId, channelId, videoType, category, lastWatchedTs, completionPct',
@@ -54,6 +56,20 @@ export class IntelligenceDatabase extends Dexie {
       videos: '&videoId, channelId, videoType, category, lastWatchedTs, completionPct, playlistId',
       collections: '&collectionId, createdTs, playlistId',
     });
+    this.version(5).stores({
+      viewingSegments: '&segmentId, sessionId, videoId, startTs, endTs, [open+endTs], [kind+startTs], *dayKeys',
+      visits: '&visitId',
+    }).upgrade(tx => tx.table('shortsTransitions').toCollection().modify(row => {
+      delete row.fromVideoId;
+      delete row.toVideoId;
+    }));
+    this.version(6).stores({
+      archiveKeys: '&id',
+      videos: '&videoId, channelId, lastWatchedTs, playlistId',
+      sessions: '&sessionId, endTs',
+      channels: '&channelId, tag',
+      notes: '&noteId, videoId, createdTs',
+    }).upgrade(migrateArchive);
   }
 }
 

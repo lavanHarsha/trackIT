@@ -11,12 +11,19 @@ trackIT is a local-first Chromium extension for personal viewing analytics, time
 
 [Windows walkthrough, local smoke test, and first Git push](./LOCAL_TESTING.md)
 
-## What’s new in 1.1
+## What’s new in 1.2
+
+- Agency Score is opt-in. It groups known video start sources into Sought, Offered and Served, shows unidentified time separately, and lets you reassign sources in Settings.
+- Background playback and Picture-in-Picture have separate totals. Average seconds per Short visit and the longest foreground Shorts playback streak describe observed viewing behaviour. Pro adds unique completion by video length, newly discovered channel share, channel concentration and faded favourites.
+- Topics have labelled share bars. Edit individual categories from a video’s Library detail. Wrapped has weekly, monthly and yearly cards.
+- Local archives use authenticated encryption. Indexed media and channel identifiers are encrypted for equality lookup. Timestamps and opaque technical keys remain available to the database for range queries. No cloud account is required.
+
+## Features introduced in 1.1
 
 - Shorts playback follows the active reel or shared player, keeps feed browsing separate, and pauses watch-time accounting after two unattended loops.
 - Learning Studio counts explicitly marked videos, collection lessons, educational channels, and educational topics. One ordered collection is included in Free. Linking a YouTube playlist adds lessons previously observed from that playlist and appends new lessons as you watch them through the playlist.
 - Overview shows time saved at faster speeds. Enable optional ad measurement in **Budgets & Settings** to see a separate ad timer. Savings measure the observed portion at the current rate against the same portion at 1×. Watching a one-hour video fully at 2× takes 30 minutes and saves about 30 minutes.
-- Wrapped uses local viewing sessions to build daily, rolling weekly, calendar monthly, and Pro yearly reports. Pro adds top-10 rankings by measured time and playback visits, Music video rankings, return-visit share, and speed savings after measured ads.
+- Wrapped uses local viewing sessions to build rolling weekly, calendar monthly, and Pro yearly reports. Pro adds top-10 rankings by measured time and playback visits, Music video rankings, return-visit share, and speed savings after measured ads.
 - **Appearance → Refined (ink and sand)** uses navy and warm paper with a larger watch-time card. **Classic (green)** restores the green appearance. The live companion can open in a tab if a Chromium browser cannot open the native side panel.
 
 The Chromium build targets desktop Chrome, Edge, and Brave. Firefox uses a different background and sidebar API, and Safari needs its own packaging and browser verification. [Edge sidebar API](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/sidebar) · [Brave extension help](https://support.brave.app/hc/en-us/articles/360017909112-How-can-I-add-extensions-to-Brave) · [Firefox background support](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background) · [Safari packaging](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari)
@@ -45,6 +52,6 @@ In **Budgets & Settings**, export or replace a full JSON backup, export a CSV ac
 
 ## Configure Polar and package the release
 
-Without publisher configuration the extension runs in Free mode. Set the three public values listed in [.env.example](./.env.example) in `.env.production`. Use `.env.polar-sandbox` and `npm run build:sandbox` for a sandbox build. Put your public policy URL and device activation setting in [publisher.config.json](./publisher.config.json). The license is rechecked after seven days and can remain active for up to 14 days from its last successful validation when offline.
+Without publisher configuration the extension runs in Free mode. Set the public values listed in [.env.example](./.env.example) in `.env.production`. Use `.env.polar-sandbox` and `npm run build:sandbox` for a sandbox build. Put your public policy URL and device activation setting in [publisher.config.json](./publisher.config.json). The license is rechecked after seven days and can remain active for up to 14 days from its last successful validation when offline.
 
-Run `npm run package` to rebuild and verify `release/trackit-1.1.1.zip`. See the [deployment checklist](./DEPLOYMENT_CHECKLIST.md) for publisher setup, Store disclosures, and manual QA.
+Run `npm run package` to rebuild and verify `release/trackit-1.2.0.zip`. See the [deployment checklist](./DEPLOYMENT_CHECKLIST.md) for publisher setup, Store disclosures, and manual QA.

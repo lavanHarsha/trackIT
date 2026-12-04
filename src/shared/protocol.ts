@@ -29,6 +29,7 @@ export interface FocusCheck {
 export type WorkerRequest =
   | FocusCheck
   | { type: 'observer-ready' }
+  | { type: 'observer-focus' }
   | ({ type: 'checkpoint' } & Checkpoint)
   | { type: 'update-settings'; settings: Partial<Omit<Settings, 'generation'>> }
   | { type: 'get-note'; tabId: number; videoId: string; content: string; tags: string[]; kind: TimestampNote['kind'] }

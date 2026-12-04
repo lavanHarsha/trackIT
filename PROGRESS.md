@@ -59,3 +59,12 @@ Renamed the extension, toolbar and page titles, reports, exports, package, docs,
 
 - Redesigned Refined with a navy navigation rail, warm paper surfaces, a larger watch-time card, and matching popup, side panel, charts, and Wrapped colors. Classic retains the original green styling.
 - Passed all 44 Vitest tests, production packaging, and Chrome verification for light and narrow dark layouts, popup and side panel styling, and switching to Classic across open surfaces.
+
+## trackIT 1.2.0
+
+- Fixed panel-independent browse checkpoints and focus recovery. Existing foreground-only mode still attributes one focused tab. Overview, Wrapped and today statistics now surface background playback explicitly. The overview also displays Picture-in-Picture separately.
+- Added opt-in Agency Score with source overrides and unknown playback shown separately, average time per Short visit, foreground Shorts streaks, Pro completion by video length and channel habits, topic share bars and weekly, monthly and yearly Wrapped cards. Individual category changes remain in the searchable Library.
+- Migrated the archive to authenticated local encryption, encrypted budget details, trimmed unused database indexes and removed video identifiers from swipe records. Store scope is HTTPS YouTube with four permissions and a bundled-code CSP.
+- Added Free and Pro plan controls, Polar hosted checkout and portal links, and public support contact. Proposed USD base prices are $2.99 monthly and $19 yearly. Configured local prices, fallback, cancellation and key recovery are covered in the deployment checklist.
+- All 48 Vitest tests, TypeScript, strict manifest and script audits, and packaging passed. A 100,000-segment query test is included. Disposable Chrome, Edge and Brave checks passed closed-panel browsing, background playback, source capture, Shorts transitions, Learning Studio, dashboard controls and the live companion fallback. Chrome verified a public Short and its metadata, native legacy archive migration, JSON and CSV downloads, deletion and restore.
+- Chrome verified the hosted checkout and portal destinations with fixture configuration. Mocked Polar activation, validation, Pro rankings, yearly PNG export and deactivation passed. Production and sandbox Polar validation endpoints accepted an unauthenticated browser CORS preflight. The released ZIP uses Free mode. Real billing requires publisher products and a real sandbox purchase, and publication requires a public privacy policy URL.

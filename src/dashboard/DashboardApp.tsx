@@ -23,8 +23,7 @@ const sections = [
   { name: 'Budgets & Settings', key: 'tracking', icon: SlidersHorizontal },
 ] as const;
 
-function readSection() {
-  const hash = location.hash.slice(1);
+function readSection(hash: string) {
   return hash === 'data' || hash === 'license' ? 'tracking' : sections.find(section => section.key === hash)?.key ?? 'overview';
 }
 
@@ -34,13 +33,14 @@ export function DashboardApp() {
   const { license, pro } = useLicense();
   const [dismissed, setDismissed] = useState(false);
   const [wrapped, setWrapped] = useState(false);
-  const [section, setSection] = useState(readSection);
+  const [hash, setHash] = useState(() => location.hash.slice(1));
+  const section = readSection(hash);
   const [preset, setPreset] = useState<Preset>('7D');
   const [today, setToday] = useState(() => localDay(Date.now()));
   const [from, setFrom] = useState(() => localDay(shiftDay(today.start, -6)).key);
   const [to, setTo] = useState(today.key);
   useEffect(() => {
-    const listener = () => setSection(readSection());
+    const listener = () => { setWrapped(false); setHash(location.hash.slice(1)); };
     window.addEventListener('hashchange', listener);
     const timer = window.setInterval(() => setToday(previous => {
       const next = localDay(Date.now());
@@ -49,8 +49,8 @@ export function DashboardApp() {
     return () => { window.removeEventListener('hashchange', listener); window.clearInterval(timer); };
   }, []);
   useEffect(() => {
-    if (section === 'tracking' && location.hash === '#license') document.getElementById('license')?.scrollIntoView({ block: 'start' });
-  }, [section]);
+    if (hash === 'license') document.getElementById('license')?.scrollIntoView({ block: 'start' });
+  }, [hash]);
   const requested = resolveRange(preset, from, to, today.start);
   const earliest = pro ? 0 : freeHistoryStart(today.start);
   const limited = requested !== null && requested.start < earliest;
@@ -66,7 +66,7 @@ export function DashboardApp() {
     <main className="dashboard-main">
       <header className="dashboard-header">
         <h1>{sections.find(item => item.key === section)?.name}</h1>
-        <div className="action-row"><TrackingBadge settings={settings} /><TrackingToggle settings={settings} /></div>
+        <div className="action-row"><a className="button secondary" href="#license">{pro ? 'Manage Pro' : 'View Pro plans'}</a><TrackingBadge settings={settings} /><TrackingToggle settings={settings} /></div>
       </header>
       {onboarding && <Modal title="Start tracking YouTube" onClose={() => setDismissed(true)}><ConsentCard inModal /></Modal>}
       {loaded && !loaded.consent && dismissed && <ConsentCard />}
@@ -80,7 +80,7 @@ export function DashboardApp() {
         {section !== 'tracking' && limited && <UpgradePrompt action="Free history covers the last 30 days. Unlock older records with Pro." />}
         {section !== 'tracking' && !requested && <p className="error">Choose a valid date range.</p>}
         {section === 'overview' && range && <>
-          <OverviewView key={String(pro)} range={range} earliest={earliest} trackAds={settings.trackAds} />
+          <OverviewView key={String(pro)} range={range} earliest={earliest} settings={settings} pro={pro} />
           {wrapped && <Wrapped key={String(pro)} anchor={Math.min(Date.now(), range.end - 1)} earliest={earliest} pro={pro} onClose={() => setWrapped(false)} />}
         </>}
         {section === 'channels' && range && <ChannelsTopicsView key={String(pro)} range={range} earliest={earliest} pro={pro} />}

@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
+import { decodeSettings } from '../db/settingsStorage';
 import { db } from '../db/schema';
 import { activityInRange, addActivity, addCoverage, completion, localDay, speedSavings } from '../db/rollups';
 import { classify } from '../engine/classifier';
@@ -13,12 +14,18 @@ export function useSettingsState(): Settings | undefined {
   const [settings, setSettings] = useState<Settings>();
   useEffect(() => {
     let mounted = true;
+    let version = 0;
+    const apply = async (value: Parameters<typeof decodeSettings>[0]) => {
+      const reading = ++version;
+      const next = await decodeSettings(value);
+      if (mounted && reading === version) setSettings(next);
+    };
     const listener: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
-      if (area === 'local' && changes[SETTINGS_KEY]) setSettings({ ...defaultSettings, ...changes[SETTINGS_KEY].newValue });
+      if (area === 'local' && changes[SETTINGS_KEY]) void apply(changes[SETTINGS_KEY].newValue);
     };
     chrome.storage.onChanged.addListener(listener);
     void chrome.storage.local.get(SETTINGS_KEY).then(result => {
-      if (mounted) setSettings({ ...defaultSettings, ...result[SETTINGS_KEY] });
+      if (mounted && version === 0) void apply(result[SETTINGS_KEY]);
     });
     return () => { mounted = false; chrome.storage.onChanged.removeListener(listener); };
   }, []);
@@ -119,12 +126,15 @@ export function useToday(live: LiveActivity | null) {
 
   // Older daily rollups lack speed totals, so derive this from the already-loaded segments.
   totals.speedSavedMs = 0;
+  let backgroundMs = 0;
   const shorts = new Set<string>();
   const regular = new Set<string>();
   const channels = new Set<string>();
   const categoryMs: Record<string, number> = Object.create(null);
   for (const segment of segments) {
-    totals.speedSavedMs += speedSavings(segment, activityInRange(segment, day.start, day.end));
+    const ms = activityInRange(segment, day.start, day.end);
+    totals.speedSavedMs += speedSavings(segment, ms);
+    if (segment.kind === 'playback' && segment.playbackContext === 'background') backgroundMs += ms;
     if (!segment.videoId) continue;
     (segment.videoType === 'short' ? shorts : regular).add(segment.videoId);
     const known = videos.get(segment.videoId);
@@ -134,7 +144,7 @@ export function useToday(live: LiveActivity | null) {
     const category = known?.category ?? (liveVideo ? classify(liveVideo.title, liveVideo.channelTitle) : 'Other');
     categoryMs[category] = (categoryMs[category] ?? 0) + activityInRange(segment, day.start, day.end);
   }
-  return { day, totals, videos, segments, categoryMs, shorts: shorts.size, videosWatched: regular.size, channels: channels.size };
+  return { day, totals, videos, segments, categoryMs, backgroundMs, shorts: shorts.size, videosWatched: regular.size, channels: channels.size };
 }
 
 export interface TimelineItem {

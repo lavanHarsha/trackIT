@@ -2,6 +2,7 @@ import type { PageContext, PlaybackContext, SegmentDraft, VideoMetadata } from '
 import type { LiveActivity } from '../shared/protocol';
 
 export interface PlaybackFrame {
+  discovery?: SegmentDraft['discovery'];
   monotonicMs: number;
   timestamp: number;
   page: PageContext;
@@ -74,6 +75,7 @@ export class TrackingMachine {
       || this.segment?.playbackContext !== lane.context
       || (lane.kind !== 'browse' && (this.segment.playbackRate !== frame.rate
         || this.segment.isFullscreen !== frame.fullscreen || this.segment.isPip !== frame.pip
+        || this.segment.discovery !== frame.discovery && lane.kind === 'playback'
         || frame.seeking || frame.ignore))) this.close();
 
     if (!frame.enabled) return 'private';
@@ -163,6 +165,7 @@ export class TrackingMachine {
       || Math.abs(this.segment.endTs - startTs) > 250) {
       this.close();
       this.segment = {
+        ...(video && frame.discovery ? { discovery: frame.discovery } : {}),
         segmentId: `${this.documentId}:${++this.sequence}`,
         visitId: video ? frame.visitId : null,
         kind: lane.kind,

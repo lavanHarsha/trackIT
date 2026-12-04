@@ -6,6 +6,12 @@ import { FocusOverlay, type BudgetMatch } from './budgetEnforcer';
 import { TrackingMachine } from './stateMachine';
 import { isPlayerAd, readMetadata, visiblePlayer, youtubeRoute } from './youtubePage';
 
+import { clickedSource, entrySource, type Source } from './discovery';
+
+let discovery: Source | undefined;
+let clicked: { id: string; source?: Source; at: number } | undefined;
+let endedAt = -Infinity;
+let initialEntry = true;
 const documentId = crypto.randomUUID();
 const machine = new TrackingMachine(documentId);
 const focusOverlay = new FocusOverlay();
@@ -18,6 +24,7 @@ const latestMetadata = new Map<string, string>();
 const playedVideos = new Set<string>();
 const transitions = new Map<string, ShortsTransition>();
 let settings = defaultSettings;
+let budgetsEnabled = false;
 let tabId: number | null = null;
 let lease: ForegroundLease | null = null;
 let player: HTMLVideoElement | null = null;
@@ -54,7 +61,7 @@ function clearFocus() {
 }
 
 async function refreshFocus() {
-  if (!isEnabled() || lastAdShowing || !settings.budgets.some(budget => budget.enabled)) {
+  if (!isEnabled() || lastAdShowing || !budgetsEnabled) {
     if (focusMatches.length) clearFocus();
     return;
   }
@@ -133,6 +140,7 @@ function sample(): void {
   const activePlayer = Boolean(player && (details || adShowing));
   status = machine.sample({
     monotonicMs: now, timestamp: Date.now(), page: route.page, video: details,
+    discovery: settings.trackDiscovery ? discovery : undefined,
     visitId: details ? visitId : null, position: player?.currentTime ?? 0, rate: player?.playbackRate || 1,
     adShowing, trackAds: settings.trackAds,
     playing: Boolean(activePlayer && !player?.paused && !player?.ended),
@@ -148,7 +156,7 @@ function sample(): void {
     allowPip: settings.trackingMode === 'playback_inclusive'
       || (settings.trackingMode === 'custom' && settings.countPip),
     enabled: isEnabled(),
-    ignore: pageGone || (!adShowing && route.page === 'watch' && (!details || now < pendingUntil)),
+    ignore: pageGone || (!adShowing && now < pendingUntil),
     lastInteractionMs, lastLoopInputMs,
   });
   lastSampleMs = now;
@@ -199,8 +207,10 @@ function bind(video: HTMLVideoElement | null): void {
         machine.reset();
         visitId = nextVisit();
         replayPending = false;
+        discovery = undefined;
+        endedAt = -Infinity;
       }
-      if (event === 'ended' && !showingAd) replayPending = true;
+      if (event === 'ended' && !showingAd) { replayPending = true; endedAt = performance.now(); }
       if (event === 'waiting' || event === 'emptied' || (event === 'stalled' && video.readyState < 3)) buffering = true;
       if (event === 'playing' || event === 'seeked' || (event === 'timeupdate' && video.readyState >= 3)) buffering = false;
       if (!showingAd && (event === 'durationchange' || event === 'loadedmetadata')) {
@@ -220,6 +230,17 @@ function changeRoute(next: ReturnType<typeof youtubeRoute>): void {
   clearFocus();
   machine.reset();
   void checkpoint();
+  latestMetadata.clear();
+  playedVideos.clear();
+  const now = performance.now();
+  discovery = undefined;
+  if (settings.trackDiscovery && isEnabled() && next.videoId) {
+    if (clicked?.id === next.videoId && now - clicked.at < 10_000) discovery = clicked.source;
+    else if (next.page === 'shorts') discovery = 'shorts';
+    else if (route.page === 'watch' && next.page === 'watch' && now - endedAt < 15_000 && lastLoopInputMs < endedAt) discovery = 'autoplay';
+  }
+  clicked = undefined;
+  endedAt = -Infinity;
   route = next;
   visitId = nextVisit();
   replayPending = false;
@@ -257,7 +278,7 @@ function refresh(): void {
     if (details?.videoType === 'short') {
       if (lastShortId && lastShortId !== details.videoId && tabId === lease?.tabId && !pageHidden) {
         const transitionId = `${visitId}:swipe`;
-        transitions.set(transitionId, { transitionId, fromVideoId: lastShortId, toVideoId: details.videoId, timestamp: Date.now() });
+        transitions.set(transitionId, { transitionId, timestamp: Date.now() });
       }
       lastShortId = details.videoId;
     }
@@ -266,8 +287,9 @@ function refresh(): void {
   void refreshFocus();
 }
 
-function useSettings(next: Settings): void {
-  if (JSON.stringify(next.budgets) !== JSON.stringify(settings.budgets) || !next.consent || next.paused) clearFocus();
+function useSettings(next: Settings & { hasBudgets?: boolean }): void {
+  budgetsEnabled = next.hasBudgets ?? next.budgets.some(budget => budget.enabled);
+  clearFocus();
   const restarted = next.generation !== settings.generation;
   const stopped = !next.consent || next.paused;
   const reenabled = !isEnabled() && !stopped;
@@ -280,10 +302,28 @@ function useSettings(next: Settings): void {
     transitions.clear();
     lastShortId = null;
   }
+  if (!next.trackDiscovery || stopped || restarted) {
+    discovery = undefined;
+    clicked = undefined;
+    endedAt = -Infinity;
+  }
+  if (initialEntry && next.trackDiscovery && next.consent && !next.paused && route.videoId) {
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    discovery = entrySource(document.referrer, navigation?.type) ?? (route.page === 'shorts' ? 'shorts' : undefined);
+  }
+  initialEntry = false;
   settings = next;
   if (reenabled || restarted) visitId = nextVisit();
   refresh();
 }
+
+document.addEventListener('click', event => {
+  if (!event.isTrusted || !isEnabled() || !settings.trackDiscovery || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const anchor = event.composedPath().find((node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement);
+  if (!anchor || anchor.target === '_blank' || anchor.origin !== location.origin) return;
+  const next = youtubeRoute(new URL(anchor.href));
+  if (next.videoId) clicked = { id: next.videoId, source: clickedSource(anchor, new URL(location.href)), at: performance.now() };
+}, { capture: true, passive: true });
 
 const renderedReels = new MutationObserver(mutations => {
   if (route.page === 'shorts' && mutations.some(mutation =>
@@ -309,7 +349,7 @@ document.addEventListener('yt-navigate-finish', () => {
 });
 document.addEventListener('visibilitychange', () => {
   pageHidden = document.visibilityState === 'hidden';
-  if (!pageHidden) lastInteractionMs = performance.now();
+  if (!pageHidden) { lastInteractionMs = performance.now(); void reconcileFocus(); }
   sample();
   void checkpoint(true, true);
 });
@@ -380,15 +420,31 @@ chrome.runtime.onMessage.addListener((message: PlayerRequest, sender, respond) =
   return undefined;
 });
 
+let checkingFocus = false;
+async function reconcileFocus() {
+  if (checkingFocus || tabId === null || !isEnabled() || document.visibilityState !== 'visible') return;
+  checkingFocus = true;
+  try {
+    const latest = await request<ForegroundLease>({ type: 'observer-focus' });
+    if (!lease || latest.changedAt >= lease.changedAt) lease = latest;
+    sample();
+  } catch { /* A later timer retries after service worker suspension. */ }
+  finally { checkingFocus = false; }
+}
+window.addEventListener('focus', () => void reconcileFocus());
+
 async function initialize(): Promise<void> {
   try {
     const initial = await request<{ settings: Settings; tabId: number; lease: ForegroundLease }>({ type: 'observer-ready' });
     tabId = initial.tabId;
     lease = initial.lease;
-    useSettings(initial.settings);
+    const stored = await chrome.storage.local.get([SETTINGS_KEY, LEASE_KEY]);
+    lease = stored[LEASE_KEY] ?? lease;
+    useSettings({ ...defaultSettings, ...(stored[SETTINGS_KEY] ?? initial.settings) });
     window.setInterval(refresh, 1000);
     window.setInterval(() => {
-      if (!pageGone) void checkpoint(true);
+      if (!pageGone && (pending.size || metadata.size || transitions.size)) void checkpoint();
+      if (!pageGone && isEnabled() && tabId !== lease?.tabId && document.hasFocus()) void reconcileFocus();
     }, 5000);
   } catch {
     window.setTimeout(() => void initialize(), 2500);

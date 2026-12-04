@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/schema';
 import { budgetId, budgetLabel } from '../../engine/budgetEnforcer';
 import { useEffect, useState, type FormEvent } from 'react';
+import { defaultTiers, sourceLabels, type Source, type Tier } from '../../engine/discovery';
 import { categories } from '../../engine/classifier';
 import { BudgetProgress } from '../../shared/components/Budgets';
 import { DataActions } from '../../shared/components/DataActions';
@@ -26,9 +27,9 @@ function Tracking({ settings, pro }: { settings: Settings; pro: boolean }) {
   const [period, setPeriod] = useState<'daily' | 'weekly'>('daily');
   const [goal, setGoal] = useState<'maximum' | 'minimum'>('maximum');
   const [enforcement, setEnforcement] = useState<CategoryBudget['enforcement']>('progress');
-  const channels = useLiveQuery(() => db.channels.orderBy('channelId').toArray(), [], []);
+  const channels = useLiveQuery(() => pro ? db.channels.toArray() : [], [pro], []);
   const options = [['All playback', 'All playback'], ['Browsing', 'Browsing'], ['Shorts', 'Shorts'],
-    ...categories.map(value => [value, value]), ...(pro ? channels : []).map(item => ['channel:' + item.channelId, item.channelTitle || item.channelId])];
+    ...categories.map(value => [value, value]), ...channels.map(item => ['channel:' + item.channelId, item.channelTitle || item.channelId]).sort((a, b) => a[1]!.localeCompare(b[1]!))];
   const mode = !pro ? 'progress' : (category === 'Browsing' || goal === 'minimum') && enforcement === 'hard_overlay' ? 'soft_nudge' : enforcement;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,6 +72,18 @@ function Tracking({ settings, pro }: { settings: Settings; pro: boolean }) {
           onChange={event => void update({ trackAds: event.target.checked })} />
           <span><strong>Measure ad playback time</strong><small>Records time when YouTube’s player reports an ad. No ad title or advertiser is saved.</small></span>
         </label>
+        <label className="setting-option ad-setting"><input type="checkbox" checked={settings.trackDiscovery}
+          onChange={event => void update({ trackDiscovery: event.target.checked })} />
+          <span><strong>Record video start sources</strong><small>Save a category such as Search or Autoplay on future playback. Search terms and referring URLs are discarded.</small></span>
+        </label>
+        <details className="source-settings"><summary>Agency Score groups</summary>
+          <p className="empty">Sought counts as chosen. Offered and Served make up the rest of identified playback. Changes also apply to past scores.</p>
+          {(Object.keys(sourceLabels) as Source[]).map(source => <label className="inline-setting" key={source}><span>{sourceLabels[source]}</span>
+            <select value={settings.sourceTiers[source] ?? defaultTiers[source]} onChange={e => void update({ sourceTiers: { ...settings.sourceTiers, [source]: e.target.value as Tier } })}>
+              <option value="sought">Sought</option><option value="offered">Offered</option><option value="served">Served</option>
+            </select></label>)}
+          <button className="button secondary" disabled={!Object.keys(settings.sourceTiers).length} onClick={() => void update({ sourceTiers: {} })}>Reset groups</button>
+        </details>
         <label className="inline-setting"><span>Session inactivity gap</span>
           <select value={settings.idleGapMin} onChange={event => void update({ idleGapMin: Number(event.target.value) })}>
             {[10, 15, 20, 25, 30, 40, 50, 60].map(value => <option key={value} value={value}>{value} min</option>)}
@@ -134,6 +147,7 @@ function DataControls() {
         <div><dt>Recorded segments</dt><dd>{records?.toLocaleString() ?? '—'}</dd></div>
       </dl>
       <DataActions csv />
+      <a href="mailto:blondeddev@gmail.com">Support · blondeddev@gmail.com</a>
       {privacyPolicyUrl && <a href={privacyPolicyUrl} target="_blank" rel="noreferrer">Privacy policy ↗</a>}
     </section>
     <ImportControls />

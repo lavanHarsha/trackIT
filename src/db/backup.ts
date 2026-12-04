@@ -19,7 +19,9 @@ const page = z.enum(['watch', 'shorts', 'home', 'search', 'subscriptions', 'chan
 const meta = z.object({
   videoId: id, title: text, channelId: text, channelTitle: text, videoType, durationSec: nonnegative, playlistId: id.optional(),
 });
+const source = z.enum(['search', 'subscriptions', 'saved', 'direct', 'home', 'sidebar', 'endscreen', 'autoplay', 'shorts']);
 const segment = z.object({
+  discovery: source.optional(),
   segmentId: id, sessionId: id, visitId: id.nullable(), kind: z.enum(['playback', 'browse', 'ad']), videoId: id.nullable(),
   videoType: videoType.nullable(), playlistId: id.optional(), pageContext: page, playbackContext: z.enum(['foreground', 'background', 'pip']),
   startTs: timestamp, endTs: timestamp, activeWatchMs: nonnegative, startVideoTimeSec: nonnegative, endVideoTimeSec: nonnegative,
@@ -43,10 +45,11 @@ const budget = z.object({
 const preferences = z.object({
   trackingMode: z.enum(['foreground_only', 'playback_inclusive', 'custom']), countBackground: z.boolean(), countPip: z.boolean(),
   idleGapMin: z.number().int().min(10).max(60), budgets: z.array(budget).max(500),
+  sourceTiers: z.partialRecord(source, z.enum(['sought', 'offered', 'served'])),
   learningMode: z.boolean(), appearance: z.enum(['classic', 'refined']),
 }).partial();
 const backupSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2)]), settings: preferences.default({}),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]), settings: preferences.default({}),
   viewingSegments: z.array(segment),
   videos: z.array(video),
   channels: z.array(z.object({
@@ -66,7 +69,7 @@ const backupSchema = z.object({
   collections: z.array(z.object({ collectionId: id, title: text, description: text, playlistId: id.optional(), videoIds: z.array(id), createdTs: timestamp })),
   categoryRules: z.array(z.object({ pattern: id, category: id })),
   dailyRollups: z.array(z.object({ dateKey: day, watchMs: nonnegative, browseMs: nonnegative, adMs: nonnegative.optional(), speedSavedMs: nonnegative.optional(), byVideoType: byType, byBrowseContext: z.record(page, nonnegative) })),
-  shortsTransitions: z.array(z.object({ transitionId: id, fromVideoId: id, toVideoId: id, timestamp })),
+  shortsTransitions: z.array(z.object({ transitionId: id, timestamp })),
   importedHistory: z.array(z.object({ eventId: id, videoId: id, timestamp })).default([]),
 });
 

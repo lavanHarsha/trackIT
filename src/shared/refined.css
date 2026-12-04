@@ -227,3 +227,33 @@
 :where(:root:not([data-appearance="classic"])) .live-card {
   border-inline-start: 3px solid var(--accent);
 }
+
+/* Keep chart series distinguishable in either appearance. The text totals are also keyboard accessible. */
+:root, :root[data-appearance] {
+  --chart-video: #2171b5; --chart-short: #d55e00; --chart-live: #009e73; --chart-browse: #e6ae00; --chart-ad: #965891;
+}
+@media (prefers-color-scheme: dark) {
+  :root, :root[data-appearance] {
+    --chart-video: #64aff0; --chart-short: #fa8050; --chart-live: #41c5a0; --chart-browse: #f1cc54; --chart-ad: #cd91cd;
+  }
+}
+.analytics-chart, .bar-list { font-family: "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.bar-list { display: grid; gap: 16px; }
+.bar-list > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 3px 12px; }
+.bar-list progress, .bar-list small { grid-column: 1/-1; }
+.bar-list progress { width: 100%; height: 8px; accent-color: var(--chart-video); }
+.bar-list small { color: var(--muted); }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr)); gap: 12px; }
+.plan-grid > div { border: 1px solid var(--line); padding: 15px; border-radius: 6px; }
+.plan-grid strong { display: block; font: 500 1.75rem/1.4 Georgia,serif; }
+.plan-grid p { color: var(--muted); }
+.agency-head { margin: 2px 0 8px; }
+.agency-head strong { font: 500 1.8rem/1.2 Georgia, serif; }
+.source-settings { margin-block: 12px; }
+.wrapped-preview .metric-list { grid-template-columns: repeat(auto-fit, minmax(min(145px,100%),1fr)); gap: 8px; }
+.wrapped-preview .metric-list > div { padding: 12px; border-radius: 3px; }
+.wrapped-preview .metric-list dd { font: 500 1.45rem/1.25 Georgia,serif; margin-top: 5px; }
+.wrapped-preview .metric-list dt { font-size: .84rem; }
+.wrapped-preview h3 { font: 500 2.25rem/1.15 Georgia,serif; }
+.settings-grid details summary, .panel-section summary, .detail-modal summary { cursor: pointer; }
+@media (max-width: 650px) { .dashboard-header { flex-wrap: wrap; gap: 10px; } }

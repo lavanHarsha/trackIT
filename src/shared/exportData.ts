@@ -1,7 +1,7 @@
 import { speedSavings } from '../db/rollups';
 import { db } from '../db/schema';
 import { backupTables } from '../db/backup';
-import { defaultSettings, SETTINGS_KEY, type Settings } from '../types/analytics';
+import { getSettings } from '../db/settingsStorage';
 
 export function download(contents: string, type: string, extension: string): void {
   downloadBlob(new Blob([contents], { type }), extension);
@@ -21,13 +21,11 @@ export async function exportJson(): Promise<void> {
     db.transaction('r', backupTables.map(name => db[name]), async () => Object.fromEntries(
       await Promise.all(backupTables.map(async name => [name, await db[name].toArray()])),
     )),
-    chrome.storage.local.get(SETTINGS_KEY),
+    getSettings(),
   ]);
-  const { trackingMode, countBackground, countPip, idleGapMin, budgets, learningMode, appearance }: Settings = {
-    ...defaultSettings, ...stored[SETTINGS_KEY],
-  };
-  const settings = { trackingMode, countBackground, countPip, idleGapMin, budgets, learningMode, appearance };
-  download(JSON.stringify({ schemaVersion: 2, exportedAt: new Date().toISOString(), settings, ...snapshot }, null, 2),
+  const { trackingMode, countBackground, countPip, idleGapMin, budgets, learningMode, appearance, sourceTiers } = stored;
+  const settings = { trackingMode, countBackground, countPip, idleGapMin, budgets, learningMode, appearance, sourceTiers };
+  download(JSON.stringify({ schemaVersion: 3, exportedAt: new Date().toISOString(), settings, ...snapshot }),
     'application/json', 'json');
 }
 
@@ -45,7 +43,7 @@ export async function exportCsv(): Promise<void> {
   const columns = [
     'segment_id', 'session_id', 'visit_id', 'kind', 'video_id', 'title', 'channel', 'category', 'video_type',
     'page_context', 'playback_context', 'start_iso', 'end_iso', 'active_ms', 'start_position_sec', 'end_position_sec',
-    'video_duration_sec', 'playback_rate', 'speed_saved_ms', 'fullscreen', 'picture_in_picture', 'loops', 'finalized',
+    'video_duration_sec', 'playback_rate', 'speed_saved_ms', 'discovery_source', 'fullscreen', 'picture_in_picture', 'loops', 'finalized',
   ];
   const formatted = rows.map(row => {
     const video = row.videoId ? videos.get(row.videoId) : null;
@@ -54,7 +52,7 @@ export async function exportCsv(): Promise<void> {
       video?.category ?? '', row.videoType, row.pageContext, row.playbackContext,
       new Date(row.startTs).toISOString(), new Date(row.endTs).toISOString(), Math.round(row.activeWatchMs),
       row.startVideoTimeSec, row.endVideoTimeSec, row.videoDurationSec, row.playbackRate, Math.round(speedSavings(row, row.activeWatchMs)),
-      row.isFullscreen, row.isPip, row.loopCount, row.finalized,
+      row.discovery ?? '', row.isFullscreen, row.isPip, row.loopCount, row.finalized,
     ].map(csvCell).join(',');
   });
   download(`\uFEFF${[columns.join(','), ...formatted].join('\r\n')}`, 'text/csv;charset=utf-8', 'csv');

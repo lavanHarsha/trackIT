@@ -6,13 +6,14 @@ const dist = resolve(process.argv[2] ?? 'dist');
 const manifest = JSON.parse(await readFile(join(dist, 'manifest.json'), 'utf8'));
 const hosts = ['https://*.youtube.com/*'];
 assert.equal(manifest.manifest_version, 3);
-assert.equal(manifest.name, 'trackIT — YouTube Watch Time & Notes');
+assert.equal(manifest.name, 'trackIT — Watch Time Tracker for YouTube');
+assert(manifest.name.length <= 45 && manifest.description.length <= 132);
 assert.equal(manifest.short_name, 'trackIT');
 assert.equal(manifest.action.default_title, 'trackIT');
 for (const [page, title] of [[manifest.action.default_popup, 'trackIT'], [manifest.side_panel.default_path, 'trackIT Live'], ['src/dashboard/index.html', 'trackIT Dashboard']]) {
   assert((await readFile(join(dist, page), 'utf8')).includes('<title>' + title + '</title>'));
 }
-assert.deepEqual([...manifest.permissions].sort(), ['alarms', 'sidePanel', 'storage', 'tabs', 'unlimitedStorage']);
+assert.deepEqual([...manifest.permissions].sort(), ['alarms', 'sidePanel', 'storage', 'unlimitedStorage']);
 assert.deepEqual(manifest.host_permissions, hosts);
 assert(!manifest.optional_permissions && !manifest.optional_host_permissions && !manifest.externally_connectable && !manifest.sandbox);
 const csp = manifest.content_security_policy?.extension_pages ?? '';

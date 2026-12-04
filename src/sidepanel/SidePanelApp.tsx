@@ -93,7 +93,7 @@ export function SidePanelApp() {
     {pin !== undefined && settings.trackingMode === 'foreground_only' && <p className="empty">Return focus to your YouTube tab to keep tracking in Foreground only mode.</p>}
     {settings.consent ? <>
       <LiveCard live={live} elapsedMs={session.elapsedMs} watchMs={session.watchMs} panel />
-      <TodayNumbers watch={today.totals.watchMs} browse={today.totals.browseMs} shorts={today.totals.byVideoType.short}
+      <TodayNumbers backgroundMs={today.backgroundMs} watch={today.totals.watchMs} browse={today.totals.browseMs} shorts={today.totals.byVideoType.short}
         adMs={settings.trackAds || today.totals.adMs ? today.totals.adMs : undefined} speedSavedMs={today.totals.speedSavedMs}
         videos={today.videosWatched} channels={today.channels} shortCount={today.shorts} compact />
       <section className="card panel-section">

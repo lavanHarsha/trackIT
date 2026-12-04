@@ -6,7 +6,7 @@ import manifest from './manifest.json';
 import publisher from './publisher.config.json';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const publicEnv = ['VITE_POLAR_ORG_ID', 'VITE_POLAR_PRO_BENEFIT_ID', 'VITE_POLAR_CHECKOUT_URL'];
+const publicEnv = ['VITE_POLAR_ORG_ID', 'VITE_POLAR_PRO_BENEFIT_ID', 'VITE_POLAR_CHECKOUT_URL', 'TRACKIT_POLAR_ORGANIZATION_SLUG'];
 
 function httpsUrl(value: string, name: string): URL | null {
   if (!value.trim()) return null;
@@ -53,6 +53,10 @@ export default defineConfig(({ mode, command }) => {
   if (checkout && (!checkoutHosts.includes(checkout.hostname) || !checkoutPath.test(checkout.pathname))) {
     throw new Error('VITE_POLAR_CHECKOUT_URL must be the reusable Polar checkout link for this environment.');
   }
+  const slug = (env.TRACKIT_POLAR_ORGANIZATION_SLUG ?? publisher.polarOrganizationSlug).trim();
+  if (slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error('Use the public Polar organization slug.');
+  if (checkout && !slug) throw new Error('Set the public Polar organization slug to provide billing and license recovery.');
+  const portal = organizationId && slug ? (sandbox ? 'https://sandbox.polar.sh/' : 'https://polar.sh/') + slug + '/portal' : '';
   const polar = organizationId ? { origin, organizationId, benefitId, deviceActivations: publisher.polarDeviceActivations } : null;
   const extensionPages = "script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'self' https://api.openai.com https://generativelanguage.googleapis.com"
     + (polar ? ' ' + origin : '') + ';';
@@ -60,7 +64,7 @@ export default defineConfig(({ mode, command }) => {
     // Only these checked, public values are injected. The normal VITE_ env export is disabled.
     envPrefix: [],
     esbuild: command === 'build' ? { pure: ['console.log', 'console.debug', 'console.info'] } : undefined,
-    define: { __PUBLISHER__: JSON.stringify({ polar, checkout: checkout?.href ?? '', privacyPolicy: privacyPolicy?.href ?? '' }) },
+    define: { __PUBLISHER__: JSON.stringify({ polar, portal, checkout: checkout?.href ?? '', privacyPolicy: privacyPolicy?.href ?? '' }) },
     plugins: [tailwindcss(), crx({ manifest: defineManifest({
       ...manifest,
       manifest_version: 3,

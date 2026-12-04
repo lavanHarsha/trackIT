@@ -22,7 +22,7 @@ describe('historical analytics', () => {
   it('clips midnight playback and watched coverage, and reads the segment once across both days', async () => {
     const store = new IntelligenceDatabase(crypto.randomUUID());
     try {
-      await saveCheckpoint([segment], [video], [{ transitionId: 'swipe', fromVideoId: 'old', toVideoId: video.videoId, timestamp: midnight + 500 }], defaultSettings, store);
+      await saveCheckpoint([segment], [video], [{ transitionId: 'swipe', timestamp: midnight + 500 }], defaultSettings, store);
       const today = await getAnalytics({ start: midnight, end: midnight + 86_400_000 }, store);
       expect(today.totals.watchMs).toBe(2000);
       expect(today.totals.byVideoType.short).toBe(2000);

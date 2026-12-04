@@ -3,11 +3,11 @@ import { localDateKey, localDay } from '../db/rollups';
 import { duration } from '../shared/formatters';
 import { priorRange, shiftDay, type DateRange } from './dateRanges';
 
-export const reportKinds = ['Daily', 'Weekly', 'Monthly', 'Yearly'] as const;
+export const reportKinds = ['Weekly', 'Monthly', 'Yearly'] as const;
 export type ReportKind = typeof reportKinds[number];
 export type ReportMetric = { key: string; label: string; value: string };
 
-export function reportRange(kind: ReportKind, anchor: number): DateRange {
+export function reportRange(kind: ReportKind | 'Daily', anchor: number): DateRange {
   const day = localDay(anchor);
   const date = new Date(anchor);
   if (kind === 'Daily') return day;
@@ -54,6 +54,8 @@ export function reportMetrics(data: Analytics, previous: Analytics | null, range
   const long = [...data.sessionStats].sort((a, b) => b.end - b.start - (a.end - a.start))[0];
   const metrics = [
     { key: 'watch', label: 'Active watch time', value: duration(data.totals.watchMs) },
+    { key: 'background', label: 'Background playback', value: duration(data.backgroundMs) },
+    { key: 'pace', label: 'Average per Short visit', value: data.shorts.views ? duration(data.shorts.averageMs) : '—' },
     { key: 'browse', label: 'Browse time', value: duration(data.totals.browseMs) },
     { key: 'items', label: 'Items watched', value: String(data.videoStats.size) },
     { key: 'shorts', label: 'Shorts watched', value: String(data.shorts.unique) },

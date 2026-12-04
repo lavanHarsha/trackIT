@@ -64,6 +64,12 @@ function summarize(range: DateRange, rows: ViewingSegment[], records: Map<string
   const byChannel = new Map<string, { ms: number; shortMs: number; liveMs: number; videos: Set<string>; daily: Map<string, number> }>();
   const sessions = new Map<string, { start: number; end: number; watchMs: number; browseMs: number; adMs: number; videos: Set<string>; titles: Map<string, number>; topics: Set<string> }>();
   const heatmap = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
+  const discovery: Partial<Record<import('../engine/discovery').Source | 'unknown', number>> = {};
+  let backgroundMs = 0;
+  let pipMs = 0;
+  let streak = 0;
+  let streakEnd = 0;
+  let longestStreak = 0;
   const shortVisits = new Set<string>();
   let shortSessions = 0;
   let shortSessionStart = 0;
@@ -74,6 +80,24 @@ function summarize(range: DateRange, rows: ViewingSegment[], records: Map<string
     const end = Math.min(row.endTs, range.end);
     const ms = activityInRange(row, start, end);
     if (!ms) continue;
+    if (row.kind === 'playback') {
+      const source = row.discovery ?? 'unknown';
+      discovery[source] = (discovery[source] ?? 0) + ms;
+      if (row.playbackContext === 'background') backgroundMs += ms;
+      if (row.playbackContext === 'pip') pipMs += ms;
+    }
+    if (row.playbackContext === 'foreground') {
+      if (row.kind === 'playback' && row.videoType === 'short') {
+        // Allow a brief player handoff during a swipe. Count playback only.
+        if (start - streakEnd > 5000) streak = 0;
+        streak += ms;
+        streakEnd = end;
+        longestStreak = Math.max(longestStreak, streak);
+      } else if (row.pageContext !== 'shorts' || row.kind === 'ad') {
+        streak = 0;
+        streakEnd = 0;
+      }
+    }
     const details = row.videoId ? records.get(row.videoId) : undefined;
     const category = details?.category ?? 'Other';
     const id = row.videoId;
@@ -159,9 +183,9 @@ function summarize(range: DateRange, rows: ViewingSegment[], records: Map<string
   const first = days[0]?.date;
   const span = range.start > 0 ? calendarDays(range) : first ? Math.ceil((range.end - new Date(first + 'T00:00:00').getTime()) / DAY) : 1;
   return {
-    totals, days, dayTopics, records, videoStats, channelStats, heatmap, sessionStats,
+    backgroundMs, pipMs, discovery, totals, days, dayTopics, records, videoStats, channelStats, heatmap, sessionStats,
     topics: [...topics].sort((a, b) => b[1] - a[1]),
-    shorts: { swipes, sessions: shortSessions, longest: longestShortSession, views: shortVisits.size,
+    shorts: { longestStreak, averageMs: shortVisits.size ? totals.byVideoType.short / shortVisits.size : 0, swipes, sessions: shortSessions, longest: longestShortSession, views: shortVisits.size,
       unique: [...videoStats.values()].filter(video => video.type === 'short').length },
     dailyAverage: totals.watchMs / Math.max(1, span),
     averageCompletion: completions.reduce((sum, video) => sum + video.completion, 0) / Math.max(1, completions.length),

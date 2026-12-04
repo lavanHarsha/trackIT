@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { hasPro, OFFLINE_GRACE, type LicenseStatus } from '../../shared/entitlement';
 import { errorText } from '../../shared/formatters';
-import { polarCheckout, polarConfig } from '../../shared/polarSettings';
+import { polarCheckout, polarConfig, polarPortal } from '../../shared/polarSettings';
 import { request, type WorkerRequest } from '../../shared/protocol';
 
 export function LicenseSettings({ license }: { license: LicenseStatus | null }) {
@@ -29,9 +29,17 @@ export function LicenseSettings({ license }: { license: LicenseStatus | null }) 
   }
 
   return <section className="card panel-section" id="license">
-    <header className="section-head"><h2>Pro license</h2><span className="chip">{pro ? 'Pro active' : 'Free'}</span></header>
-    <p className="empty">A $24 lifetime license unlocks extended history, unlimited notes, learning collections, custom topic rules, focus controls, and Wrapped PNG export.</p>
-    {polarCheckout && !pro && <a className="button primary align-start" href={polarCheckout} target="_blank" rel="noreferrer">Open Polar checkout ↗</a>}
+    <header className="section-head"><h2>Plans and billing</h2><span className="chip">{pro ? 'Pro active' : 'Free'}</span></header>
+    {!pro && <><div className="plan-grid">
+      <div><h3>Free</h3><strong>$0</strong><p>30-day history, Agency Score, weekly and monthly Wrapped, 25 notes and one learning collection.</p></div>
+      <div><h3>Pro</h3><strong>$2.99 / month</strong><p>Or $19 / year. Full history, completion curves, channel habits, unlimited notes, advanced goals and yearly Wrapped with PNG export.</p></div>
+    </div>{polarCheckout
+      ? <><a className="button primary align-start" href={polarCheckout} target="_blank" rel="noreferrer">Choose a plan on Polar ↗</a>
+        <small>USD base prices. Checkout shows the billing currency, taxes and renewal terms before payment. Cancel through the customer portal.</small></>
+      : <p className="empty">Subscriptions are not on sale in this build.</p>}</>}
+    <p className="empty">Use your purchase email to open the Polar customer portal, copy the license key and activate it here. Your viewing history stays in this browser.</p>
+    {polarPortal && <a className="button secondary align-start" href={polarPortal} target="_blank" rel="noreferrer">Manage billing or recover a key ↗</a>}
+    <a href="mailto:blondeddev@gmail.com">Billing support · blondeddev@gmail.com</a>
     {license ? <>
       <dl className="metric-list">
         <div><dt>License</dt><dd>{license.displayKey}</dd></div><div><dt>Last validated</dt><dd>{license.lastValidatedAt ? new Date(license.lastValidatedAt).toLocaleDateString() : 'Pending'}</dd></div>
@@ -44,10 +52,11 @@ export function LicenseSettings({ license }: { license: LicenseStatus | null }) 
           <button className="button secondary" onClick={() => setConfirm(false)}>Cancel</button></> :
           <button className="button secondary" disabled={busy} onClick={() => setConfirm(true)}>Deactivate this device</button>}
       </div>
-    </> : polarConfig ? <form className="flex-form" onSubmit={activate}>
+    </> : null}
+    {polarConfig && (!license || !pro && license.status !== 'pending') && <form className="flex-form" onSubmit={activate}>
       <label>Polar license key<input value={key} required maxLength={512} type="password" autoComplete="off" onChange={event => setKey(event.target.value)} /></label>
       <button className="button primary" disabled={busy || !key.trim()}>Activate license</button>
-    </form> : <p className="empty">Pro activation becomes available when the publisher configures Polar for this build.</p>}
+    </form>}
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p className="success" role="status">{message}</p>}
   </section>;

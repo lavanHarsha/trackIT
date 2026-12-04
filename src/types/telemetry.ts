@@ -14,6 +14,7 @@ export interface VideoMetadata {
 }
 
 export interface SegmentDraft {
+  discovery?: import('../engine/discovery').Source;
   segmentId: string;
   visitId: string | null;
   kind: 'playback' | 'browse' | 'ad';
@@ -117,7 +118,5 @@ export interface CategoryRule {
 
 export interface ShortsTransition {
   transitionId: string;
-  fromVideoId: string;
-  toVideoId: string;
   timestamp: number;
 }
