@@ -3,10 +3,14 @@ import { join, relative, resolve, sep } from 'node:path';
 import { zipSync, unzipSync } from 'fflate';
 
 const root = resolve('dist');
+const pkg = JSON.parse(await readFile('package.json', 'utf8'));
 const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8'));
+if (manifest.version !== pkg.version) throw new Error('Manifest version mismatch: ' + manifest.version + ' vs ' + pkg.version);
 const referenced = [
   manifest.background?.service_worker, manifest.action?.default_popup, manifest.side_panel?.default_path,
-  ...Object.values(manifest.icons ?? {}), ...(manifest.content_scripts ?? []).flatMap(script => script.js ?? []),
+  ...Object.values(manifest.icons ?? {}),
+  ...(manifest.content_scripts ?? []).flatMap(script => script.js ?? []),
+  ...(manifest.web_accessible_resources ?? []).flatMap(rule => rule.resources ?? []),
 ].filter(Boolean);
 for (const name of referenced) if (!(await stat(join(root, name))).isFile()) throw new Error('Missing manifest resource: ' + name);
 

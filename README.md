@@ -1,57 +1,94 @@
-# trackIT — A Local-First YouTube Analytics Extension
+# trackIT
 
-trackIT is a local-first Chromium extension for personal viewing analytics, timestamp notes, learning collections, and time allowances.
+trackIT is a local-first Chromium extension that tracks active YouTube playback separately from browsing, saves timestamped notes, and builds personal viewing analytics directly inside your browser without an account or payment setup.
 
-## Install locally
+![trackIT v1.2.0 Overview dashboard populated with synthetic sample data](./docs/screenshots/overview-sample.png)
 
-1. Run `npm ci`, `npm test`, and `npm run build`. In Windows PowerShell, use `npm.cmd` if the execution policy blocks `npm.ps1`. Use Node.js 20.19+, 22.12+, or a newer supported release.
-2. Open `chrome://extensions`, `edge://extensions`, or `brave://extensions`, enable **Developer mode**, and select **Load unpacked**. Choose the `dist` folder.
-3. Open the toolbar popup, choose a playback mode, and select **Agree and start tracking**. Reload YouTube tabs that were open when the extension was installed.
-4. Open **Dashboard** for the five main views. Open the live side panel from the popup or use **Alt+Y** when the shortcut is available.
+*All screenshots in `docs/screenshots/` use 100% synthetic sample data imported via trackIT's JSON restore flow (no personal browsing history, real account names, or user adoption metrics).*
 
-[Windows walkthrough, local smoke test, and first Git push](./LOCAL_TESTING.md)
+<details>
+<summary>More sample screenshots (Library timestamp notes &amp; live side panel)</summary>
 
-## What’s new in 1.2
+![Library video detail modal showing synthetic timestamp notes and unique completion](./docs/screenshots/library-note-sample.png)
 
-- Agency Score is opt-in. It groups known video start sources into Sought, Offered and Served, shows unidentified time separately, and lets you reassign sources in Settings.
-- Background playback and Picture-in-Picture have separate totals. Average seconds per Short visit and the longest foreground Shorts playback streak describe observed viewing behaviour. Pro adds unique completion by video length, newly discovered channel share, channel concentration and faded favourites.
-- Topics have labelled share bars. Edit individual categories from a video’s Library detail. Wrapped has weekly, monthly and yearly cards.
-- Local archives use authenticated encryption. Indexed media and channel identifiers are encrypted for equality lookup. Timestamps and opaque technical keys remain available to the database for range queries. No cloud account is required.
+![Live side panel showing synthetic daily totals, budget gauge, and session timeline](./docs/screenshots/sidepanel-sample.png)
 
-## Features introduced in 1.1
+</details>
 
-- Shorts playback follows the active reel or shared player, keeps feed browsing separate, and pauses watch-time accounting after two unattended loops.
-- Learning Studio counts explicitly marked videos, collection lessons, educational channels, and educational topics. One ordered collection is included in Free. Linking a YouTube playlist adds lessons previously observed from that playlist and appends new lessons as you watch them through the playlist.
-- Overview shows time saved at faster speeds. Enable optional ad measurement in **Budgets & Settings** to see a separate ad timer. Savings measure the observed portion at the current rate against the same portion at 1×. Watching a one-hour video fully at 2× takes 30 minutes and saves about 30 minutes.
-- Wrapped uses local viewing sessions to build rolling weekly, calendar monthly, and Pro yearly reports. Pro adds top-10 rankings by measured time and playback visits, Music video rankings, return-visit share, and speed savings after measured ads.
-- **Appearance → Refined (ink and sand)** uses navy and warm paper with a larger watch-time card. **Classic (green)** restores the green appearance. The live companion can open in a tab if a Chromium browser cannot open the native side panel.
+## Try it locally in Free mode (no payment info)
 
-The Chromium build targets desktop Chrome, Edge, and Brave. Firefox uses a different background and sidebar API, and Safari needs its own packaging and browser verification. [Edge sidebar API](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/sidebar) · [Brave extension help](https://support.brave.app/hc/en-us/articles/360017909112-How-can-I-add-extensions-to-Brave) · [Firefox background support](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background) · [Safari packaging](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari)
+- **Supported browsers:** Targets desktop Chromium Manifest V3 browsers — **Chrome**, **Edge**, and **Brave** (minimum Chromium 116). Firefox and Safari are not currently ported.
+- **Browser verified in this pass:** Google Chrome `159.0.8154.33` (unpacked `dist/` Free build). Edge and Brave were checked in earlier `1.2.0` notes in [PROGRESS.md](./PROGRESS.md) and were not re-run in this session.
+- **Node.js:** Use Node.js 20.19+, 22.12+, or newer (tested on Node `v24.13.1`). On Windows PowerShell, use `npm.cmd` if execution policy blocks `npm.ps1`.
 
-## Five original development phases
+1. Install dependencies, run tests, and build:
+   ```bash
+   npm ci
+   npm test
+   npm run typecheck
+   npm run build
+   ```
+2. Open `chrome://extensions` (or `edge://extensions` / `brave://extensions`), enable **Developer mode**, click **Load unpacked**, and select `dist/`.
+3. Pin **trackIT**, open the toolbar popup, pick **Foreground only**, and click **Agree and start tracking**. Reload any already-open YouTube tabs.
+4. Click **Dashboard** to explore the five views (`Overview`, `Library`, `Channels & Topics`, `Learning Studio`, `Budgets & Settings`). Open the live side panel from the popup or press **Alt+Y**.
 
-| Phase | Delivered |
+For a full walkthrough, see [LOCAL_TESTING.md](./LOCAL_TESTING.md).
+
+## 45-second demo sequence
+
+1. **Consent (`0:00–0:10`):** Open a YouTube video before opting in and confirm trackIT records zero history. Open the popup, keep **Foreground only**, and click **Agree and start tracking**.
+2. **Playback session (`0:10–0:22`):** Play a video for ~10s, pause for ~5s, and resume. The popup watch timer advances only while the player advances in the focused tab.
+3. **Timestamp note (`0:22–0:30`):** Open the live side panel, save a short timestamp note, seek elsewhere, and click the saved timecode to jump back.
+4. **Dashboard totals (`0:30–0:38`):** Open **Dashboard → Overview** and **Library** to inspect active watch time, browse time, unique completion, and searchable notes.
+5. **Local export (`0:38–0:45`):** Open **Budgets & Settings → Your local data**, click **Export Data** (schema v3 JSON backup) and **Export CSV**, and verify the files download locally offline.
+
+## How data flows
+
+```mermaid
+flowchart LR
+  YT["YouTube tab (content script)<br/>youtubeObserver.ts + TrackingMachine"] -->|"~5s & transition checkpoints<br/>(chrome.runtime.sendMessage)"| SW["MV3 service worker<br/>serviceWorker.ts"]
+  SW -->|"Transactional writes<br/>(saveCheckpoint, AES-GCM/SIV)"| IDB[("Extension IndexedDB<br/>youtube-intelligence")]
+  IDB -->|"Dexie liveQuery"| UI["React 19 UI<br/>Popup · Side Panel · Dashboard"]
+```
+
+1. **Observe (`src/engine/youtubeObserver.ts`, `stateMachine.ts`):** Samples player state, playback rate, seeks, ads, Shorts loops, and foreground focus (`activeYouTubeTabId` lease). It buffers segments locally and sends idempotent checkpoints about every 5 seconds and on transitions.
+2. **Persist (`src/background/serviceWorker.ts`, `src/db/`):** Writes checkpoints to the extension-origin IndexedDB database through the service worker (a content script's IndexedDB would belong to `youtube.com`). Records, notes, license state, queued imports, and lookup indexes are encrypted via Web Crypto + `@noble/ciphers` (`AES-GCM` and `AES-SIV` in `archiveProtection.ts`) using a non-exportable wrapping key.
+3. **Display (`src/popup/`, `src/sidepanel/`, `src/dashboard/`):** React 19 surfaces subscribe with `dexie-react-hooks` (`useLiveQuery`) and render charts with Recharts.
+
+## Key semantics & limits
+
+- **Measured playback vs. Google Takeout import:** Measured playback comes from advancing video elements and drives watch time, completion, speed savings, and budgets. Importing Google Takeout's `watch-history.json` only adds dated history entries (`importedHistory`) with **no measured watch duration, completion, or speed savings**.
+- **Free-mode limits:** Unconfigured builds run strictly in Free mode with no account, checkout button, or payment requirement. Free provides **30 days** of dashboard history, **25 combined timestamp notes and bookmarks**, **1 learning collection**, and **daily progress budgets** (weekly/channel goals, nudges, overlays, yearly Wrapped/PNG export, and unlimited history/notes/collections belong to optional Pro builds). JSON and CSV exports still include the full recorded local history.
+- **If the browser closes or crashes:** Observations are flushed about every 5 seconds and on pause/navigation/visibility transitions. An abrupt crash or forced close can lose only observations since the last checkpoint; stale open segments are finalized on recovery at their last saved timestamp without charging downtime.
+- **Optional network features:** The default Free build makes no publisher or analytics requests. Tracking, notes, search, charts, backup, restore, and CSV/JSON export all work offline. Optional BYOK OpenAI/Gemini classification or report summarization sends only the selected titles, channels, or card metrics using a key typed for that request (never stored). When a publisher configures Polar, Polar receives only license and device identifiers (7-day recheck, 14-day offline grace) — never viewing history.
+- **Manifest scope:** MV3 with **4 permissions** (`storage`, `unlimitedStorage`, `sidePanel`, `alarms`) and host access limited to `https://*.youtube.com/*`. Strict bundled-code CSP (`script-src 'self'`).
+
+## Verification & release status
+
+| Area | Status |
 | --- | --- |
-| 1. Tracking | Wall-clock playback, speed and seek handling, foreground/background/PiP modes, separate browsing and Shorts activity, YouTube SPA navigation, crash recovery, and local storage. |
-| 2. Live companion | Toolbar statistics, side-panel session timeline, pause and resume, budget progress, timestamp notes and bookmarks, seek-to-note, export, and deletion. |
-| 3. Analytics | Date presets and custom comparisons, watch-versus-browse charts, day and hour patterns, an activity calendar, Shorts and viewing sessions, channel profiles and comparisons, topic trends, editable classification, and opt-in BYOK classification. |
-| 4. Archive and focus | Faceted history and note search, exact-position resume, video comparison, favorites, watch later, personal tags, learning statistics, ordered collections, Markdown export, daily/weekly goals, channel and category caps, nudges and playback pause, reports, and privacy-filtered Wrapped PNG cards. |
-| 5. Release | First-run consent, a 30-day Free history window and 25 Free timestamp slots, Polar license lifecycle, full JSON backup and restore, CSV export, Takeout JSON import, optional BYOK report summaries, a 100,000-segment test, and a verified Web Store ZIP. |
+| **Packaged locally (`dist/`, `release/trackit-1.2.0.zip`)** | Free-mode MV3 build verified with `audit-build.mjs`, `check-release.mjs local`, and `package.mjs` (31 verified files, root `manifest.json`, no secrets or `.env` files). |
+| **Unit & repository tests** | Vitest suite covers playback accounting, seeks, Shorts loops, foreground lease, encryption migration, idempotent checkpoints, crash recovery, JSON/Takeout import, Free caps, and mocked Polar lifecycle. |
+| **100,000-segment benchmark** | **Synthetic benchmark fixture** in `tests/indexedPerformance.test.ts` validating IndexedDB day-key query latency — **not** user adoption or production telemetry. |
+| **Polar licensing & checkout** | Tested with **mocked HTTP responses** (`tests/licenseManager.test.ts`, `tests/release.test.ts`) and **fixture-based `polar-sandbox` builds** (`check-release.mjs sandbox`). No real Polar purchase, live merchant product, or production key has been verified in this repo. |
+| **Remaining before public Store submission** | Set a hosted public HTTPS `privacyPolicyUrl` in [publisher.config.json](./publisher.config.json) (currently blank), configure production Polar products + complete a real sandbox checkout if launching Pro, and re-verify Edge/Brave before listing support. |
 
-[Development progress](./PROGRESS.md) records implementation and verification. The [master specification](./youtube_intelligence_master_spec.md) defines the five phases.
+### Release-readiness checks
 
-## Timing and privacy
+```bash
+npm run package                          # Build, audit, and create release/trackit-1.2.0.zip
+npm run check:release -- local           # Allows local Free build; warns on blank policy URL
+npm run check:release -- public          # Fails on missing privacyPolicyUrl or sandbox origins
+npm run check:release -- paid            # Requires policy URL + production Polar config
+npm run check:release -- sandbox         # Verifies fixture/configured dist-sandbox build
+```
 
-The observer samples the player locally and sends checkpoints about every five seconds and at transitions. It writes to the extension’s IndexedDB through the worker because a content script’s IndexedDB belongs to its host page. A browser crash can lose observations since the last checkpoint. Browsing requires a focused YouTube tab and expires after one minute without interaction. Playback-inclusive mode can accumulate simultaneous playback from multiple players. [Chrome extension storage documentation](https://developer.chrome.com/docs/extensions/develop/concepts/storage-and-cookies)
+## Documentation
 
-The first measured playback, active browsing, or opted-in ad time opens a viewing session. Activity continues the same session if it arrives within the configured inactivity gap, which defaults to 20 minutes. The session ends at its last recorded activity. Elapsed session time includes breaks between records. The Shorts feed also has a separate activity grouping with a five-minute gap.
-
-Storage is local to the browser profile and extension ID. **Budgets & Settings → Your local data** shows the browser’s storage estimate, its IndexedDB breakdown when available, and the number of recorded segments. The estimate varies with activity, notes, imports, browser indexes, and storage accounting. Polar receives license data if used. Optional AI sends the titles, channels, or report metrics you explicitly select to the chosen provider.
-
-In **Budgets & Settings**, export or replace a full JSON backup, export a CSV activity log, or import Google Takeout’s `watch-history.json`. Takeout adds dated history without measured playback. Free history limits apply to what you can browse in the dashboard. Local JSON and CSV exports include the complete recorded history. Viewing history stays local by default. [Privacy policy](./PRIVACY.md)
-
-## Configure Polar and package the release
-
-Without publisher configuration the extension runs in Free mode. Set the public values listed in [.env.example](./.env.example) in `.env.production`. Use `.env.polar-sandbox` and `npm run build:sandbox` for a sandbox build. Put your public policy URL and device activation setting in [publisher.config.json](./publisher.config.json). The license is rechecked after seven days and can remain active for up to 14 days from its last successful validation when offline.
-
-Run `npm run package` to rebuild and verify `release/trackit-1.2.0.zip`. See the [deployment checklist](./DEPLOYMENT_CHECKLIST.md) for publisher setup, Store disclosures, and manual QA.
+- [LOCAL_TESTING.md](./LOCAL_TESTING.md) — Windows setup, manual QA, and `1.2` regression checks
+- [PROGRESS.md](./PROGRESS.md) — Phase-by-phase build log and verification notes
+- [DEPLOYMENT_CHECKLIST.md](./DEPLOYMENT_CHECKLIST.md) — Polar setup, Store disclosures, and pre-submission QA
+- [PRIVACY.md](./PRIVACY.md) — Privacy policy text ready to host publicly
+- [CHROME_WEB_STORE_SUBMISSION.md](./CHROME_WEB_STORE_SUBMISSION.md) — Draft Store listing copy
+- [youtube_intelligence_master_spec.md](./youtube_intelligence_master_spec.md) — Original five-phase specification
+- [publisher.config.json](./publisher.config.json) · [.env.example](./.env.example) — Public publisher configuration template

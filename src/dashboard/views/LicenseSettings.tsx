@@ -11,6 +11,8 @@ export function LicenseSettings({ license }: { license: LicenseStatus | null }) 
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const pro = hasPro(license);
+  const hasProvider = Boolean(polarConfig || polarCheckout || polarPortal);
+  const showBilling = Boolean(pro || license || hasProvider);
 
   async function perform(command: WorkerRequest, feedback: string) {
     setBusy(true); setError(''); setMessage('');
@@ -29,17 +31,21 @@ export function LicenseSettings({ license }: { license: LicenseStatus | null }) 
   }
 
   return <section className="card panel-section" id="license">
-    <header className="section-head"><h2>Plans and billing</h2><span className="chip">{pro ? 'Pro active' : 'Free'}</span></header>
+    <header className="section-head"><h2>{showBilling ? 'Plans and billing' : 'Free mode and limits'}</h2><span className="chip">{pro ? 'Pro active' : 'Free'}</span></header>
     {!pro && <><div className="plan-grid">
       <div><h3>Free</h3><strong>$0</strong><p>30-day history, Agency Score, weekly and monthly Wrapped, 25 notes and one learning collection.</p></div>
       <div><h3>Pro</h3><strong>$2.99 / month</strong><p>Or $19 / year. Full history, completion curves, channel habits, unlimited notes, advanced goals and yearly Wrapped with PNG export.</p></div>
     </div>{polarCheckout
       ? <><a className="button primary align-start" href={polarCheckout} target="_blank" rel="noreferrer">Choose a plan on Polar ↗</a>
         <small>USD base prices. Checkout shows the billing currency, taxes and renewal terms before payment. Cancel through the customer portal.</small></>
-      : <p className="empty">Subscriptions are not on sale in this build.</p>}</>}
-    <p className="empty">Use your purchase email to open the Polar customer portal, copy the license key and activate it here. Your viewing history stays in this browser.</p>
-    {polarPortal && <a className="button secondary align-start" href={polarPortal} target="_blank" rel="noreferrer">Manage billing or recover a key ↗</a>}
-    <a href="mailto:blondeddev@gmail.com">Billing support · blondeddev@gmail.com</a>
+      : <p className="empty">{showBilling
+        ? 'Subscriptions are not on sale in this build.'
+        : 'Subscriptions are not enabled in this build. All Free features work locally without an account or payment details.'}</p>}</>}
+    {showBilling && <>
+      <p className="empty">Use your purchase email to open the Polar customer portal, copy the license key and activate it here. Your viewing history stays in this browser.</p>
+      {polarPortal && <a className="button secondary align-start" href={polarPortal} target="_blank" rel="noreferrer">Manage billing or recover a key ↗</a>}
+      <a href="mailto:blondeddev@gmail.com">Billing support · blondeddev@gmail.com</a>
+    </>}
     {license ? <>
       <dl className="metric-list">
         <div><dt>License</dt><dd>{license.displayKey}</dd></div><div><dt>Last validated</dt><dd>{license.lastValidatedAt ? new Date(license.lastValidatedAt).toLocaleDateString() : 'Pending'}</dd></div>

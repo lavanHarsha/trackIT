@@ -4,6 +4,7 @@ import { localDay } from '../db/rollups';
 import { Brand, ConsentCard, TrackingBadge, TrackingToggle } from '../shared/components/Companion';
 import { useSettingsState } from '../shared/live';
 import { useLicense } from '../shared/useLicense';
+import { polarCheckout, polarConfig, polarPortal } from '../shared/polarSettings';
 import { defaultSettings } from '../types/analytics';
 import { Modal } from '../shared/components/Modal';
 import { UpgradePrompt } from '../shared/components/UpgradePrompt';
@@ -56,6 +57,7 @@ export function DashboardApp() {
   const limited = requested !== null && requested.start < earliest;
   const range = requested && requested.end > earliest ? { ...requested, start: Math.max(requested.start, earliest) } : null;
   const onboarding = loaded && !loaded.consent && !dismissed;
+  const billingConfigured = Boolean(polarConfig || polarCheckout || polarPortal || license || pro);
   return <div className="dashboard-shell">
     <aside className="dashboard-nav">
       <Brand subtitle="Personal viewing analytics" />
@@ -66,7 +68,9 @@ export function DashboardApp() {
     <main className="dashboard-main">
       <header className="dashboard-header">
         <h1>{sections.find(item => item.key === section)?.name}</h1>
-        <div className="action-row"><a className="button secondary" href="#license">{pro ? 'Manage Pro' : 'View Pro plans'}</a><TrackingBadge settings={settings} /><TrackingToggle settings={settings} /></div>
+        <div className="action-row">{billingConfigured
+          ? <a className="button secondary" href="#license">{pro ? 'Manage Pro' : 'View Pro plans'}</a>
+          : <span className="chip">Free mode</span>}<TrackingBadge settings={settings} /><TrackingToggle settings={settings} /></div>
       </header>
       {onboarding && <Modal title="Start tracking YouTube" onClose={() => setDismissed(true)}><ConsentCard inModal /></Modal>}
       {loaded && !loaded.consent && dismissed && <ConsentCard />}

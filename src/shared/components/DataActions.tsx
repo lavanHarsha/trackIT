@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowDownToLine, Trash2 } from 'lucide-react';
 import { exportCsv, exportJson } from '../exportData';
 import { errorText } from '../formatters';
+import { polarConfig } from '../polarSettings';
 import { request } from '../protocol';
 
 export function DataActions({ csv = false }: { csv?: boolean }) {
@@ -25,7 +26,7 @@ export function DataActions({ csv = false }: { csv?: boolean }) {
     </div>
     {confirm && <div className="confirm" role="group" aria-label="Confirm clearing local data">
       <strong>Permanently delete all local data?</strong>
-      <p className="empty">This clears viewing history, notes, preferences, and the local license. Deactivate the license first if you want to release its Polar device slot.</p>
+      <p className="empty">This clears viewing history, notes, preferences, and any local license.{polarConfig ? ' Deactivate the license first if you want to release its Polar device slot.' : ''}</p>
       <div className="action-row">
         <button className="button danger" disabled={busy} onClick={() => void execute(() => request({ type: 'wipe-data' }), 'Local data deleted.')}>Confirm deletion</button>
         <button className="button secondary" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>

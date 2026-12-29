@@ -6,7 +6,7 @@ import { clock, duration, errorText, pageLabels, timecode, videoLabels } from '.
 import type { TimelineItem } from '../live';
 import { DataActions } from './DataActions';
 import { openLivePanel } from '../openLivePanel';
-import { privacyPolicyUrl } from '../polarSettings';
+import { polarConfig, privacyPolicyUrl } from '../polarSettings';
 import { request, type LiveActivity } from '../protocol';
 
 export const dashboardUrl = 'src/dashboard/index.html';
@@ -72,7 +72,7 @@ export function ConsentCard({ inModal = false }: { inModal?: boolean }) {
   return <section className={inModal ? 'consent plain-section' : 'card consent'}>
     {!inModal && <><span className="feature-icon"><Shield size={20} /></span><h2>Start tracking YouTube</h2></>}
     <p>Tracking saves YouTube titles, channels, playback, browsing activity, and notes in this browser’s IndexedDB. You can pause, export, or delete them anytime. Optional ad measurement stores playback time without ad titles or advertiser details.</p>
-    <p>Optional AI requests send only the titles, channels, or report metrics you choose to OpenAI or Gemini, using your key. Polar receives a license key and device activation information for license checks. It does not receive viewing history.</p>
+    <p>Optional AI requests send only the titles, channels, or report metrics you choose to OpenAI or Gemini, using your key. {polarConfig ? 'Polar receives a license key and device activation information for license checks. It does not receive viewing history.' : 'This Free build has no billing provider configured; if Pro licensing is added later, Polar only receives license and device identifiers.'}</p>
     {privacyPolicyUrl && <a href={privacyPolicyUrl} target="_blank" rel="noreferrer">Privacy policy ↗</a>}
     {inModal && <DataActions />}
     <label className="field-short">Playback mode<select value={trackingMode} onChange={event => setTrackingMode(event.target.value as TrackingMode)}>
